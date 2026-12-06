@@ -16,4 +16,4 @@ Les placements sont donnés dans l’ordre des qubits logiques du circuit. Dans 
 | 8 | [Groupe7_Challenge_8.txt](solutions/Groupe7_Challenge_8.txt) | `12 13 23 24 15 18 0 1 16 19 22 4 26 17 21 2 14 6 7 10` | 25 |
 | 9 | [Groupe7_Challenge_9.txt](solutions/Groupe7_Challenge_9.txt) | `20 13 17 2 3 6 4 5 1 9 11 16 25 14 22 19 24 23 21 18 15 12 10 7 0` | 39 |
 
-Ce lot a été généré avec Qiskit 1.2.4 et la même version de l'algorithme pour les neuf instances, à 2 010 évaluations chacune. La recherche combine des départs guidés et huit descentes d'affinage. [Algorithme et comparaison avec IBM et Jérôme Rouzé](EXP_TOM.md)
+Ce lot a été généré avec Qiskit 1.2.4 et la même version de l'algorithme pour les neuf instances, à 2 010 évaluations chacune. La recherche combine des départs guidés et huit descentes d'affinage. [Guide de l'algorithme](algorithm.md) · [Comparaison avec IBM et Jérôme Rouzé](EXP_TOM.md)

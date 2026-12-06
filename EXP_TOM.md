@@ -1,5 +1,7 @@
 # Groupe 7 · Descente à départs multiples sur exp/tom
 
+[Guide pas à pas et modèle mathématique](algorithm.md)
+
 ## Objectif
 
 Associer les `n` qubits logiques à `n` qubits physiques distincts parmi les `m` disponibles. Le score à minimiser est la profondeur du circuit renvoyée par `fitness` après compilation.
@@ -65,11 +67,25 @@ L'essai a remplacé les deux dernières descentes d'affinage par du recuit simul
 
 Le meilleur coût n'a baissé dans aucun des quatre essais. La version utilisée pour les prochains exports conserve les huit descentes.
 
-## Pistes à tester
+## Pistes d'amélioration
 
-- **Choisir les échanges à évaluer avec le graphe.** Prélever quelques échanges, calculer leur effet sur la pénalité de distance et évaluer en priorité les plus prometteurs avec `fitness`. Alterner avec des essais aléatoires pour explorer aussi des échanges peu favorables selon la pénalité. Cette piste permet de tester une autre utilisation du budget sur l'instance 5. [Métaheuristiques, partie 1, pages PDF 22 et 26](documents/Graphe/TEAMS-META-Partie1.pdf) · [Plus courts chemins, page PDF 62](documents/Graphe/TEAMS-OC-3.pdf)
+Les plus grands écarts du dernier lot sont sur les instances **3** (116 contre 108) et **8** (25 contre 17). L’instance **5** a montré un gain lors de l’essai sans répétition (317 à 309 à graine de compilation fixe). Cela justifie de mieux choisir les échanges à évaluer et de mesurer le gain sur plusieurs essais.
 
-Tester une modification à la fois, avec 2 010 appels à `fitness` par instance et les mêmes graines de recherche et de compilation pour chaque paire d'essais. Avant de renouveler les exports, vérifier les résultats sur les neuf instances avec les mêmes paramètres.
+| Instance | Structure du graphe des interactions | Piste prioritaire |
+|---|---|---|
+| 3 | Les 45 paires possibles de ses 10 qubits interagissent. | Tester des échanges qui permettent de quitter un plateau de profondeur. |
+| 5 | 148 portes à deux qubits se répartissent sur 31 paires. | Classer une partie des échanges selon les interactions qu'ils rapprochent. |
+| 6 | Trois groupes de 6, 4 et 4 qubits sans interaction entre groupes. | Construire certains départs en plaçant chaque groupe à proximité. |
+| 8 | Deux groupes de 16 et 4 qubits sans interaction entre groupes. | Essayer le placement par groupes avec plusieurs ordres de construction. |
+
+Les tailles des groupes et les nombres de paires sont calculés à partir des opérations à deux qubits des [circuits fournis](Instances).
+
+1. **Classer quelques échanges avant d'appeler `fitness`.** Un échange ne modifie que la pénalité des arêtes qui touchent les qubits déplacés. Calculer cette variation pour un petit échantillon de voisins, puis proposer celui qui réduit le plus la pénalité. Alterner ces propositions avec les essais aléatoires actuels. Chaque essai continue à utiliser une seule évaluation réelle. C'est le premier test à faire sur la 5, avec la 3 comme contrôle. [Voisinages, pages PDF 20 à 26](documents/Graphe/TEAMS-META-Partie1.pdf) · [Plus courts chemins, page PDF 62](documents/Graphe/TEAMS-OC-3.pdf)
+2. **Construire des départs par composantes connexes.** Une composante est un groupe de sommets reliés entre eux par des chemins. Sur certains départs guidés, finir de placer un groupe avant de passer au suivant, en essayant d'inverser l'ordre des groupes. Le programme peut détecter automatiquement ces groupes pour toutes les instances. Mesurer l'effet sur la 6 et la 8 avec `fitness`, car les groupes se partagent les mêmes qubits physiques et les mêmes ressources de routage. [Composantes connexes, pages PDF 56 et 57](documents/Graphe/TEAMS-0C-2.pdf)
+3. **Tester une courte recherche tabou.** Sur une partie de l'affinage, évaluer un petit lot de voisins et choisir le meilleur autorisé, même s'il a le même coût ou un coût supérieur. Garder une liste courte des placements récents pour éviter les allers-retours, et mémoriser le meilleur score séparément. La recherche tabou organise les sorties de plateau autrement que le recuit déjà testé. Prélever son budget sur les descentes existantes. [Recherche tabou, pages PDF 40 à 44](documents/Graphe/TEAMS-META-Partie1.pdf)
+4. **Résoudre une petite affectation pour proposer un départ.** Après avoir fixé quelques qubits, choisir des qubits logiques restants qui n'interagissent pas entre eux. Pour chacun, calculer le coût de chaque emplacement libre à partir de ses liens avec les qubits fixés, puis résoudre l'affectation de ce groupe. Le cours donne un modèle par flot de coût minimum. Cette étape minimise le coût local de distance pour les liens pris en compte. Le placement complet reste évalué avec `fitness`. [Problème d'affectation, pages PDF 1 à 3](documents/Graphe/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
+
+**Comment comparer.** Tester une modification à la fois à **2 010 appels à `fitness` par instance**. Comparer les versions avec les mêmes graines de recherche et de compilation, puis répéter avec plusieurs graines. Relever le meilleur score, le score médian et le temps de calcul. Utiliser les instances 2 et 7, dont les optima sont connus, comme contrôles. Vérifier les neuf instances avec les mêmes paramètres avant de générer un nouveau lot d'exports.
 
 ## Exécution et rendu
 
