@@ -89,6 +89,12 @@ La fonction lit les instructions du circuit dans leur ordre d’apparition. Pour
 
 L’ordre de placement et les poids ont des rôles distincts. L’ordre indique **quel qubit placer ensuite**. Les poids indiquent **quels liens privilégier** quand plusieurs qubits physiques sont disponibles. [Fonction dans StudentCode.py](src/StudentCode.py#L53)
 
+### `component_order(order, weights)` · regrouper les qubits qui interagissent
+
+Une **composante connexe** est un groupe de qubits reliés par une suite d’interactions. Par exemple, si A interagit avec B et B avec C, les trois appartiennent au même groupe. La fonction part d’un qubit, suit ses liens jusqu’à avoir visité tout son groupe, puis recommence sur les qubits restants.
+
+Elle garde l’ordre d’apparition des qubits à l’intérieur de chaque groupe et trie les groupes du plus grand au plus petit. Deux départs guidés utilisent cette liste et son inverse. Les qubits isolés sont toujours ajoutés à la fin par `search_placement`. Avec un seul groupe, on retrouve l’ordre d’origine. [Fonction dans StudentCode.py](src/StudentCode.py#L79) · [Composantes connexes, pages PDF 56 et 57](documents/Graphe/TEAMS-0C-2.pdf)
+
 ### `graph_candidates(order, weights, penalties, rng)` · construire des départs guidés
 
 Au départ, toutes les positions logiques valent `-1`, ce qui signifie « encore libre ». La fonction choisit le prochain qubit logique selon `order`, puis essaie chaque qubit physique encore disponible. À chaque choix, elle ajoute la pénalité des interactions avec les qubits déjà placés.
@@ -101,7 +107,7 @@ $$
 
 Chaque arête est comptée une fois, au moment où son deuxième sommet est placé. Après chaque qubit, la fonction garde au maximum **64 placements partiels**. On appelle cela une **recherche en faisceau**. Garder plusieurs choix laisse la possibilité de reprendre un placement partiel qui semble moins intéressant au début et qui s’avère meilleur une fois complété. La pénalité sert de premier critère de tri et un tirage départage les égalités.
 
-À la fin, la fonction rend au maximum **quatre placements complets** et ajoute à chacun la liste des qubits physiques libres. `search_placement` appelle ensuite `fitness` sur ces quatre candidats. [Fonction dans StudentCode.py](src/StudentCode.py#L79)
+À la fin, la fonction rend au maximum **quatre placements complets** et ajoute à chacun la liste des qubits physiques libres. `search_placement` appelle ensuite `fitness` sur ces quatre candidats. [Fonction dans StudentCode.py](src/StudentCode.py#L104)
 
 ### `descend(placement, cost, trials, rng)` · améliorer un départ
 
@@ -109,7 +115,7 @@ Une **transposition** est l’échange de deux positions. La fonction pioche une
 
 Par exemple, dans `[2, 0, 4, 1, 3]`, échanger les positions 1 et 3 donne `[2, 1, 4, 0, 3]`. Pour `fitness`, le placement passe donc de `[2, 0, 4]` à `[2, 1, 4]`.
 
-La descente garde un voisin $x'$ uniquement si $F(x')<F(x)$. Quand 20 essais simples consécutifs échouent, elle propose un double échange sur trois positions distinctes et évalue le résultat une seule fois. Que ce mouvement soit accepté ou refusé, la recherche reprend ensuite par des échanges simples. Le mot **voisinage** désigne l’ensemble des placements qu’un type de mouvement permet d’atteindre. Pour un placement donné, il existe $n(n-1)/2$ échanges entre deux affectations et $n(m-n)$ échanges entre une affectation et une position libre. La descente en échantillonne une partie. [Fonction dans StudentCode.py](src/StudentCode.py#L120) · [Voisinages sur les permutations, page PDF 11](documents/Graphe/FPMS-OC-8.pdf)
+La descente garde un voisin $x'$ uniquement si $F(x')<F(x)$. Quand 20 essais simples consécutifs échouent, elle propose un double échange sur trois positions distinctes et évalue le résultat une seule fois. Que ce mouvement soit accepté ou refusé, la recherche reprend ensuite par des échanges simples. Le mot **voisinage** désigne l’ensemble des placements qu’un type de mouvement permet d’atteindre. Pour un placement donné, il existe $n(n-1)/2$ échanges entre deux affectations et $n(m-n)$ échanges entre une affectation et une position libre. La descente en échantillonne une partie. [Fonction dans StudentCode.py](src/StudentCode.py#L145) · [Voisinages sur les permutations, page PDF 11](documents/Graphe/FPMS-OC-8.pdf)
 
 ### `refine_placement(best, best_cost)` · repartir près du meilleur
 
@@ -119,7 +125,7 @@ La fonction reçoit la meilleure solution trouvée jusque-là et lance **huit pa
 2. Évaluer ce nouveau départ, puis lancer une descente de 124 essais.
 3. Si le résultat améliore le meilleur connu, le garder et revenir à deux échanges. Sinon, garder le meilleur connu et passer à la taille suivante de perturbation. Après quatre échanges, revenir à deux.
 
-La perturbation permet d’atteindre une zone que la descente stricte pourrait manquer. C’est l’idée de **recherche à voisinage variable** vue au cours. [Fonction dans StudentCode.py](src/StudentCode.py#L152) · [Pseudo-code du cours, pages PDF 30 à 32](documents/Graphe/metaheurisitque.pdf)
+La perturbation permet d’atteindre une zone que la descente stricte pourrait manquer. C’est l’idée de **recherche à voisinage variable** vue au cours. [Fonction dans StudentCode.py](src/StudentCode.py#L177) · [Pseudo-code du cours, pages PDF 30 à 32](documents/Graphe/metaheurisitque.pdf)
 
 ### `search_placement()` · répartir le budget et choisir la solution finale
 
@@ -131,16 +137,16 @@ Cette fonction coordonne l’ensemble. Elle évalue d’abord le placement direc
 | Placements aléatoires | 4 | 1 candidat, puis 100 voisins |
 | Placements construits avec le graphe | 5 | 4 candidats, puis 97 voisins |
 
-Les cinq départs guidés alternent le sens du parcours des interactions. Les trois premiers utilisent le comptage uniforme, les deux derniers le comptage qui favorise le début du circuit. Pour chaque départ, seul le candidat de plus faible profondeur lance la descente. Le meilleur résultat passe ensuite à l’affinage.
+Les cinq départs guidés alternent le sens du parcours des interactions. Les deuxième et troisième traitent les groupes l’un après l’autre. Les trois premiers utilisent le comptage uniforme, les deux derniers le comptage qui favorise le début du circuit. Pour chaque départ, seul le candidat de plus faible profondeur lance la descente. Le meilleur résultat passe ensuite à l’affinage.
 
 $$
 10\times101+8\times(1+124)=2\,010\ \text{évaluations de }F.
 $$
 
-La fonction renvoie le placement optimisé, le meilleur coût observé et le coût du placement direct. Le programme utilise le placement direct comme résultat de référence et conserve toujours le meilleur coût **observé pendant ce lancement**. La graine Python fixe les tirages de la recherche. Qiskit peut faire varier le score d’un lancement à l’autre. [Fonction dans StudentCode.py](src/StudentCode.py#L175)
+La fonction renvoie le placement optimisé, le meilleur coût observé et le coût du placement direct. Le programme utilise le placement direct comme résultat de référence et conserve toujours le meilleur coût **observé pendant ce lancement**. La graine Python fixe les tirages de la recherche. Qiskit peut faire varier le score d’un lancement à l’autre. [Fonction dans StudentCode.py](src/StudentCode.py#L200)
 
 ### Chargement et export
 
-`instance_selector(instance_num)`, fourni dans `source.py`, lit le fichier de circuit, choisit la machine simulée qui lui correspond et renvoie la machine, le circuit, `n` et `m`. Le bloc final de `StudentCode.py` lance la recherche, puis écrit le placement suivi de son coût sur une ligne dans `solutions/Groupe7_Challenge_<numéro>.txt`. Par exemple, pour le placement fictif `[2, 0, 4]` et le coût 37, la ligne serait `2 0 4 37`. [Chargement de l’instance](src/source.py#L104) · [Export](src/StudentCode.py#L224)
+`instance_selector(instance_num)`, fourni dans `source.py`, lit le fichier de circuit, choisit la machine simulée qui lui correspond et renvoie la machine, le circuit, `n` et `m`. Le bloc final de `StudentCode.py` lance la recherche, puis écrit le placement suivi de son coût sur une ligne dans `solutions/Groupe7_Challenge_<numéro>.txt`. Par exemple, pour le placement fictif `[2, 0, 4]` et le coût 37, la ligne serait `2 0 4 37`. [Chargement de l’instance](src/source.py#L104) · [Export](src/StudentCode.py#L252)
 
 Les scores mesurés et les variantes essayées sont consignés dans les documents du dépôt. [Derniers placements exportés](README.md#solutions-du-groupe-7) · [Comparaison et pistes d’amélioration](EXP_TOM.md)

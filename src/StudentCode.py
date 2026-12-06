@@ -76,6 +76,31 @@ def circuit_interactions():
     return weights, early_weights, list(order), isolated
 
 
+def component_order(order, weights):
+    """Regroupe les qubits reliés par une suite d'interactions."""
+    remaining = set(order)
+    groups = []
+    for qubit in order:
+        if qubit not in remaining:
+            continue
+
+        group = {qubit}
+        pending = [qubit]
+        remaining.remove(qubit)
+        while pending:
+            neighbors = remaining.intersection(weights[pending.pop()])
+            remaining.difference_update(neighbors)
+            group.update(neighbors)
+            pending.extend(neighbors)
+
+        # Conserver l'ordre d'apparition des qubits à l'intérieur du groupe.
+        groups.append([member for member in order if member in group])
+
+    # Traiter les grands groupes en premier dans le parcours direct.
+    groups.sort(key=len, reverse=True)
+    return [member for group in groups for member in group]
+
+
 def graph_candidates(order, weights, penalties, rng):
     """Construit les départs guidés en gardant les 64 meilleurs choix partiels."""
     # Dans chaque placement, l'indice est le numéro du qubit logique.
@@ -183,6 +208,7 @@ def search_placement():
 
     random_rng = Random(SEED)
     weights, early_weights, order, isolated = circuit_interactions()
+    grouped_order = component_order(order, weights)
     distances = backend.coupling_map.distance_matrix.tolist()
     # Une connexion directe a une distance de 1 et une pénalité nulle.
     penalties = [[distance ** 2 - 1 for distance in row] for row in distances]
@@ -201,7 +227,9 @@ def search_placement():
             # entre le parcours inverse du circuit et le parcours direct.
             guided_number = restart // 2
             rng = Random(SEED + guided_number)
-            traversal = order[::-1] if guided_number % 2 == 0 else order
+            # Les deuxième et troisième départs guidés placent un groupe à la fois.
+            base_order = grouped_order if guided_number in (1, 2) else order
+            traversal = base_order[::-1] if guided_number % 2 == 0 else base_order
             # Les deux derniers départs guidés favorisent les portes précoces.
             guided_weights = early_weights if guided_number in (3, 4) else weights
             candidates = graph_candidates(traversal + isolated, guided_weights, penalties, rng)
