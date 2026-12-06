@@ -1,20 +1,24 @@
 # Groupe 7 · Descente à départs multiples sur exp/tom
 
-[Guide pas à pas et modèle mathématique](algorithm.md)
+[Guide illustré et modèle mathématique](algorithm.md) · [Fichiers de rendu](README.md#solutions-du-groupe-7)
 
 ## Objectif
 
 Associer les `n` qubits logiques à `n` qubits physiques distincts parmi les `m` disponibles. Le score à minimiser est la profondeur du circuit renvoyée par `fitness` après compilation.
 
-## Algorithme
+## Algorithme retenu
 
-1. Évaluer le placement initial `[0, 1, …, n−1]`. Lancer la première descente depuis ce placement, puis alterner entre cinq départs guidés par le graphe et quatre départs aléatoires.
-2. Construire les départs guidés à partir de l’ordre d’apparition des qubits et alterner le sens du parcours. Les deuxième et troisième départs traitent les groupes reliés par des interactions l’un après l’autre. Avec un seul groupe, l’ordre d’apparition suffit. Les trois premiers départs guidés comptent chaque opération à deux qubits avec un poids de 1. Les deux derniers donnent un poids de 2 aux opérations de la première moitié du circuit et de 1 aux autres. Une affectation à distance physique `d` ajoute une pénalité pondérée de `d² − 1`. Garder jusqu’à 64 placements partiels à chaque étape, puis évaluer les quatre premiers placements complets avec `fitness`.
-3. Représenter le placement par une permutation des `m` qubits physiques. Les `n` premières positions donnent les qubits affectés au circuit. À chaque essai, échanger une de ces positions avec une autre position de la permutation. L'échange permute deux affectations ou attribue un qubit physique encore disponible.
-4. Mélanger la liste des échanges simples et essayer chaque paire au plus une fois tant que le placement courant reste le même. Après une amélioration, reconstituer la liste pour le nouveau placement. Après 20 tentatives infructueuses ou quand la liste est épuisée, essayer un double échange sur trois positions distinctes. Un essai compte toujours pour une seule évaluation. Accepter le voisin uniquement si `fitness` baisse.
-5. Affiner le meilleur placement avec huit nouvelles descentes. Avant chacune, perturber ce placement de deux, trois ou quatre échanges, puis essayer 124 voisins. Revenir à deux échanges après une amélioration et exporter le meilleur placement trouvé sur l'ensemble de la recherche.
+| Étape | Règle commune aux neuf instances | Budget |
+|---|---|---:|
+| Départs | Un placement direct, quatre placements aléatoires et cinq départs guidés par le graphe. Chaque départ lance une descente. | 1 010 évaluations |
+| Affinage | Huit nouvelles descentes depuis des variantes du meilleur placement, obtenues par deux à quatre échanges. | 1 000 évaluations |
+| Export | Écrire le meilleur placement observé avec le coût renvoyé par `fitness`. | 2 010 évaluations au total |
 
-Les neuf instances utilisent les mêmes paramètres et le même budget de 2 010 appels à `fitness`. La recherche initiale en utilise 1 010, candidats guidés compris. L'affinage en utilise 1 000. `SEED` fixe le tirage des placements et des échanges. La compilation effectuée par Qiskit peut faire varier certains scores entre deux exécutions.
+La construction guidée conserve jusqu'à **64 placements partiels** par étape et propose **quatre candidats complets** par départ. Deux départs traitent les groupes de qubits l’un après l’autre. Les deux derniers donnent un poids double aux interactions de la première moitié du circuit. La [construction pas à pas](algorithm.md#3-chaque-fonction-de-studentcodepy) détaille les choix.
+
+La descente essaie chaque échange simple au plus une fois pour un placement courant, puis remélange la liste lorsqu’elle accepte une amélioration. Après 20 échecs ou à l’épuisement de la liste, elle essaie un double échange. Chaque candidat évalué compte pour un appel à `fitness`.
+
+La graine Python `SEED = 7` fixe les tirages de la recherche. Les lancements normaux utilisent la compilation Qiskit fournie. Les graines Qiskit indiquées plus bas servent aux comparaisons contrôlées.
 
 ### Liens avec le cours de graphes et d'optimisation combinatoire
 
@@ -42,7 +46,11 @@ La colonne Groupe 7 donne les coûts du dernier lot dans `solutions/`, généré
 
 Un coût plus bas est meilleur. L’énoncé indique que les optima sont **59** pour l’instance 2 et **22** pour l’instance 7.
 
+Ce tableau répond à la question « qu’a donné le dernier lancement complet ? ». Les tableaux d’essais ci-dessous répondent à une autre question. Ils comparent des variantes avec des graines fixées et, pour les essais de stabilité, utilisent des graines de vérification distinctes.
+
 ## Essais à budget égal
+
+Les essais qui ont conduit à la version retenue sont les **départs par groupes**, la **pondération du début du circuit** et les **échanges simples sans répétition sur toute la recherche**. La largeur 64 et les huit passages d’affinage ont été conservés après les comparaisons avec 128 et 3 010 évaluations. Les sections suivantes donnent les résultats et le protocole de chaque essai.
 
 La pondération temporelle a été comparée au comptage uniforme avec deux graines de compilation Qiskit et 2 010 évaluations par exécution. La graine de recherche est restée à 7.
 
@@ -132,24 +140,136 @@ La variante du premier essai a aussi été relancée en remplaçant toutes les d
 
 Sur la 3, les trois paires de scores sont **114 → 116**, **115 → 108** et **116 → 107**. Sur la 5, le coût de **309** est reproduit avec la graine 7 et les deux autres graines confirment un gain (**317 → 313** et **317 → 314**). La variante améliore quatre médianes et en dégrade deux. C'est l'option retenue, car elle améliore le plus d'instances. Elle s'applique à tous les départs et à l'affinage sur les neuf instances.
 
+### Largeur du faisceau à budget fixe
+
+Chaque version évalue quatre candidats complets par départ guidé et dispose de 2 010 appels à `fitness`. Les médianes comparent les trois mêmes graines Qiskit (7, 17 et 27). Le temps CPU mesure les cinq constructions guidées, compilation exclue, et correspond à la médiane de cinq mesures par largeur. Le test de score s'arrête sur les instances 2 et 7 dès qu'il atteint leur optimum connu.
+
+| Instance | Coût médian, 64 | Coût médian, 128 | Construction à 64 (ms) | Construction à 128 (ms) |
+|---|---:|---:|---:|---:|
+| 1 | 32 | 30 | 17 | 35 |
+| 2 | 59 | 59 | 21 | 44 |
+| 3 | 108 | 110 | 21 | 43 |
+| 4 | 30 | 29 | 30 | 67 |
+| 5 | 313 | 315 | 27 | 58 |
+| 6 | 25 | 28 | 27 | 59 |
+| 7 | 22 | 22 | 50 | 133 |
+| 8 | 23 | 21 | 49 | 120 |
+| 9 | 42 | 42 | 58 | 140 |
+
+La largeur 128 améliore trois médianes, en dégrade trois et en laisse trois stables. La construction médiane sur les neuf instances passe de **27,4 à 58,8 ms**. La largeur **64** est retenue pour toutes les instances et sert de base au test d'affinage prolongé.
+
+### Affinage prolongé à 3 010 évaluations
+
+Avec un faisceau de 64, chaque exécution relève le meilleur coût après huit passages d'affinage, à **2 010 évaluations**, puis continue pendant huit passages supplémentaires jusqu'à **3 010 évaluations**. Les mêmes trois graines Qiskit sont utilisées. Les instances 2 et 7 atteignent leur optimum connu et le test s'arrête à ce score.
+
+| Instance | Coût médian à 2 010 | Coût médian à 3 010 | Temps supplémentaire médian (s) |
+|---|---:|---:|---:|
+| 1 | 32 | 32 | 19,9 |
+| 2 | 59 | 59 | — |
+| 3 | 108 | 108 | 54,9 |
+| 4 | 30 | 30 | 17,3 |
+| 5 | 313 | 313 | 78,5 |
+| 6 | 25 | 25 | 24,7 |
+| 7 | 22 | 22 | — |
+| 8 | 23 | 23 | 30,2 |
+| 9 | 42 | 42 | 25,1 |
+
+Aucune des **21 exécutions prolongées** n'améliore son score. Les 1 000 évaluations supplémentaires prennent **25,1 s en médiane**, soit **49,6 % de temps en plus** par rapport aux 2 010 premières évaluations. Le budget de **2 010 évaluations** et les huit passages d'affinage sont conservés.
+
+### Départ guidé par affectation partielle
+
+Sur le cinquième départ guidé, la construction expérimentale fixe la première moitié des qubits avec le faisceau de 64. Elle répartit les qubits restants en petits groupes dont les membres n'interagissent pas entre eux. Pour chaque groupe, elle résout une affectation de coût minimum vers les qubits physiques libres, d'après les distances vers les qubits déjà placés. Les quatre candidats complets sont évalués avec `fitness`. [Problème d'affectation, pages PDF 1 à 3](documents/Graphe/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
+
+Les deux versions ont effectué les **2 010 évaluations complètes** sur les neuf instances, avec les graines Qiskit 7, 17 et 27 et la même graine de recherche. Les médianes sont identiques sur les neuf instances. Le meilleur coût est identique dans 26 comparaisons sur 27. Sur la 4, avec la graine 17, il passe de 30 à 31. Le code de rendu conserve la construction guidée actuelle.
+
+| Instance | Médiane actuelle | Médiane avec affectation partielle |
+|---|---:|---:|
+| 1 | 32 | 32 |
+| 2 | 59 | 59 |
+| 3 | 108 | 108 |
+| 4 | 30 | 30 |
+| 5 | 313 | 313 |
+| 6 | 25 | 25 |
+| 7 | 22 | 22 |
+| 8 | 23 | 23 |
+| 9 | 42 | 42 |
+
+#### Placements distincts de coût optimal
+
+Pour les instances 2 et 7, chaque graine a été exécutée jusqu'au bout du budget. Les placements ci-dessous sont dédoublonnés sur l'ensemble des trois graines, en comparant leur liste ordonnée de qubits physiques.
+
+| Instance | Coût optimal connu | Placements trouvés par la version actuelle | Placements trouvés avec affectation | Nouveaux placements propres à l'affectation |
+|---|---:|---:|---:|---:|
+| 2 | 59 | 49 | 40 | 0 |
+| 7 | 22 | 80 | 66 | 0 |
+
+Voici deux exemples de placements différents de ceux des fichiers de rendu. Ils ont été réévalués séparément avec les trois graines.
+
+- **Instance 2, coût 59** · `0 1 2 3 4 5 6 7 8 9 10 11 12 14 13 15`
+- **Instance 7, coût 22** · `14 11 8 5 3 2 1 4 6 10 12 15 18 21 23 24 25 22 19 16`
+
+### Sélection des placements par coût médian
+
+La comparaison utilise les trois graines de compilation Qiskit **7, 17 et 27** pour la recherche, avec la graine Python 7. La version actuelle consacre ses 2 010 évaluations à la recherche. Les deux variantes en consacrent 1 965 à la recherche et réévaluent chacun des cinq meilleurs placements distincts sur neuf graines de sélection. Elles gardent le placement dont le coût médian est le plus bas. La deuxième variante remplace aussi les deux derniers départs d'affinage par des placements aléatoires indépendants. Les instances 2 et 7 utilisent le budget complet dans les trois versions.
+
+Les graines de sélection sont **31, 37, 41, 43, 47, 53, 59, 61 et 67**. Après chaque recherche, les trois placements retenus sont comparés sur les mêmes neuf graines de vérification **71, 73, 79, 83, 89, 97, 101, 103 et 107**. Ces vérifications sont hors budget et leurs résultats ne sont pas utilisés pour choisir les placements. Le tableau donne, pour chaque instance, la médiane des trois médianes de vérification.
+
+| Instance | Version actuelle | Réévaluation des finalistes | Réévaluation et deux départs indépendants |
+|---|---:|---:|---:|
+| 1 | 38 | 35 | 35 |
+| 2 | 59 | 59 | 59 |
+| 3 | 123 | 123 | 123 |
+| 4 | 30 | 30 | 30 |
+| 5 | 312 | 314 | 314 |
+| 6 | 25 | 25 | 25 |
+| 7 | 22 | 22 | 22 |
+| 8 | 24 | 24 | 24 |
+| 9 | 45 | 45 | 45 |
+
+Chaque variante améliore la médiane de la 1 et dégrade celle de la 5. Les sept autres médianes restent identiques. Les deux départs indépendants ne font baisser aucune médiane supplémentaire. La version actuelle est conservée.
+
+Sur l'instance 3, le placement de la version actuelle obtenu avec la graine de compilation 27 a donné **107** pendant la recherche. Sa recompilation sur les neuf graines de vérification donne **107 à 140**, avec une médiane de **131**. Sur les 27 vérifications de placements de la 3, un coût de 107 ou moins est observé **deux fois** avec la version actuelle et **une fois** par variante.
+
+### Confirmation des améliorations pendant la descente
+
+La variante conserve les **1 760 premières évaluations** de la recherche. Les deux derniers passages d'affinage se partagent les **250 évaluations restantes**. Elle réévalue d'abord le meilleur placement en trois compilations. Elle évalue ensuite chaque départ perturbé de la même façon. Si le premier score d'un voisin est inférieur ou égal au coût médian courant, elle le compile deux fois de plus, dans la limite du budget. Elle accepte le voisin si la médiane des trois mesures baisse. La règle est identique sur les neuf instances.
+
+Les graines Qiskit **7, 17 et 27** servent à la recherche. La confirmation emploie respectivement les triplets **31, 37, 41**, **43, 47, 53** et **59, 61, 67**. Les deux versions sont vérifiées sur les mêmes neuf graines hors budget que dans l'essai de sélection par coût médian. Chaque version a exécuté ses 2 010 évaluations, y compris sur les instances 2 et 7.
+
+| Instance | Médiane de vérification actuelle | Médiane avec confirmation |
+|---|---:|---:|
+| 1 | 38 | 35 |
+| 2 | 59 | 59 |
+| 3 | 123 | 126 |
+| 4 | 30 | 33 |
+| 5 | 312 | 312 |
+| 6 | 25 | 25 |
+| 7 | 22 | 22 |
+| 8 | 24 | 24 |
+| 9 | 45 | 45 |
+
+Une médiane baisse, deux remontent et six restent identiques. Sur les 27 vérifications de placements de l'instance 3, le coût de 107 ou moins est observé deux fois avec la version actuelle et zéro fois avec la confirmation. La version actuelle est conservée.
+
 ## Pistes d'amélioration
 
 | Priorité | Dernier lot | Objectif |
 |---|---|---|
-| 3 et 5 | 119 pour une référence de 108, et 313 pour une référence de 308 | Retrouver plus régulièrement les coûts de 107 et 309 obtenus lors d’essais contrôlés. |
+| 3 et 5 | 119 pour une référence de 108, et 313 pour une référence de 308 | Réduire les coûts sur plusieurs graines. Sur la 3, le placement qui a donné 107 avait une médiane de 131 en vérification. |
 | 8 et 9 | 21 pour une référence de 17, et 40 pour une référence de 36 | Rapprocher les deux scores des références. La 9 a déjà atteint 36 dans un lot précédent. |
 | 4 | 31 pour une référence de 30 | Vérifier si une amélioration générale suffit à combler le dernier point. |
 | 1, 2, 6 et 7 | À la référence ou en dessous | Surveiller ces scores pendant les comparaisons. Les optima de 2 et 7 sont connus. |
 
-1. **Élargir la construction guidée à budget fixe.** Passer `BEAM_WIDTH` de 64 à 128 pour conserver davantage de placements partiels à chaque étape. Garder quatre candidats complets évalués par départ guidé et **2 010 appels à `fitness`**. Mesurer si la diversité supplémentaire améliore les scores médians et combien de temps prend la construction. Garder la même largeur sur les neuf instances. [Matrice des plus courts chemins, page PDF 62](documents/Graphe/TEAMS-OC-3.pdf)
-2. **Mesurer le gain d’un affinage plus long.** Passer de huit à seize descentes d’affinage, avec 125 évaluations par passage, soit **3 010 au total**. Comparer dans le même lancement le coût après 2 010 évaluations et après 3 010. Le programme continue depuis le meilleur placement déjà trouvé. On peut ainsi attribuer un gain aux 1 000 évaluations supplémentaires et mesurer le temps qu’elles coûtent. [Recherche à voisinage variable, pages PDF 2 à 4](documents/Graphe/TEAMS-META-Partie2.pdf)
-3. **Construire un départ par affectation partielle.** Après avoir fixé quelques qubits, choisir un groupe de qubits logiques non encore placés qui n'interagissent pas entre eux. Pour chaque qubit du groupe, calculer le coût des emplacements libres d'après ses liens avec les qubits déjà placés. Un problème d’affectation attribue alors des emplacements distincts au groupe. Tester cette construction à la place d’un départ guidé et conserver `fitness` pour évaluer la solution complète. [Problème d'affectation, pages PDF 1 à 3](documents/Graphe/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
-
-**Comment trancher.** Commencer par élargir le faisceau, une modification isolée à budget fixe. Comparer les versions sur les neuf instances avec les mêmes graines de recherche et de compilation, puis répéter sur plusieurs graines. Rapporter le nombre de médianes améliorées et dégradées, les écarts à la référence et le temps de calcul. Tester le budget supplémentaire dans une comparaison séparée.
+**Comment trancher.** Comparer chaque changement sur les neuf instances avec les mêmes graines de recherche et de compilation, puis répéter sur plusieurs graines. Rapporter le nombre de médianes améliorées et dégradées, les écarts à la référence et le temps de calcul. Sur les instances 2 et 7, poursuivre jusqu'au bout du budget et compter les placements distincts qui atteignent le coût optimal connu.
 
 ## Exécution et rendu
 
-Installer Qiskit 1.2.4 dans l'environnement Python utilisé. Dans `src/StudentCode.py`, choisir une valeur de 1 à 9 pour `instance_num`, puis lancer depuis la racine du dépôt.
+Installer Qiskit 1.2.4 dans l'environnement Python utilisé.
+
+```sh
+python -m pip install qiskit==1.2.4
+```
+
+Dans `src/StudentCode.py`, choisir une valeur de 1 à 9 pour `instance_num`, puis lancer depuis la racine du dépôt.
 
 ```sh
 python src/StudentCode.py
