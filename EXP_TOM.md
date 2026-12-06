@@ -23,19 +23,19 @@ Les neuf instances utilisent les mêmes paramètres et le même budget de 2 01
 
 ## Comparaison des coûts par instance
 
-La colonne Groupe 7 donne les coûts des fichiers dans `solutions/`, générés avant l'ajout de la pondération temporelle avec Qiskit 1.2.4, la graine 7 et 2 010 évaluations par instance. Les coûts IBM et Jérôme Rouzé proviennent de la dernière diapositive de l’énoncé. [Énoncé du projet, page PDF 15](doc/GOC_2026_Qubit_Allocation.pdf)
+La colonne Groupe 7 donne les coûts du dernier lot dans `solutions/`. Les neuf fichiers ont été générés avec la pondération temporelle et huit descentes d'affinage, avec Qiskit 1.2.4, la graine de recherche 7 et 2 010 évaluations par instance. Les coûts IBM et Jérôme Rouzé proviennent de la dernière diapositive de l’énoncé. [Énoncé du projet, page PDF 15](doc/GOC_2026_Qubit_Allocation.pdf)
 
 | Instance | IBM (SABRE) | Jérôme Rouzé (GRASP) | Groupe 7 (dernier lancement) |
 |---|---:|---:|---:|
 | 1 | 50 | 31 | 32 |
 | 2 | 59 | 59 | 59 |
 | 3 | 108 | 113 | 116 |
-| 4 | 35 | 30 | 29 |
-| 5 | 323 | 308 | 313 |
+| 4 | 35 | 30 | 31 |
+| 5 | 323 | 308 | 312 |
 | 6 | 25 | 25 | 28 |
 | 7 | 22 | 22 | 22 |
-| 8 | 17 | 17 | 24 |
-| 9 | 51 | 36 | 36 |
+| 8 | 17 | 17 | 25 |
+| 9 | 51 | 36 | 39 |
 
 Un coût plus bas est meilleur. L’énoncé indique que les optima sont **59** pour l’instance 2 et **22** pour l’instance 7.
 
