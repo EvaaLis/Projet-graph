@@ -143,32 +143,36 @@ def graph_candidates(order, weights, penalties, rng):
 
 
 def descend(placement, cost, trials, rng):
-    """Essaie des échanges simples, puis un double échange en cas de blocage."""
+    """Essaie chaque échange simple au plus une fois par placement courant."""
+    # La première position est affectée. La seconde peut être affectée ou libre.
+    swaps = [(first, second) for first in range(n) for second in range(first + 1, m)]
+    remaining = swaps.copy()
+    rng.shuffle(remaining)
     rejected = 0
-    for _ in range(trials):
-        # La première position est affectée. La seconde peut être libre.
-        # Le décalage saute la première position lors du second tirage.
-        first = rng.randrange(n)
-        second = rng.randrange(m - 1)
-        if second >= first:
-            second += 1
 
-        # Exemple pour n = 3. Échanger les positions 1 et 3 de [2, 0, 4, 1, 3]
-        # donne le placement [2, 1, 4] en utilisant le qubit libre 1.
+    for _ in range(trials):
+        # Passer au double échange après un blocage ou après le dernier échange simple.
+        double_swap = m > 2 and (rejected == STAGNATION_LIMIT or not remaining)
+        if double_swap:
+            first = rng.randrange(n)
+            second, third = rng.sample([pos for pos in range(m) if pos != first], 2)
+        elif remaining:
+            first, second = remaining.pop()
+        else:
+            break
+
         neighbor = placement.copy()
         neighbor[first], neighbor[second] = placement[second], placement[first]
-
-        double_swap = rejected == STAGNATION_LIMIT and m > 2
         if double_swap:
-            # Trois positions distinctes empêchent les deux échanges de s'annuler.
-            third = rng.choice([pos for pos in range(m) if pos not in (first, second)])
             neighbor[first], neighbor[third] = neighbor[third], neighbor[first]
 
-        # Un seul appel à fitness, même quand deux échanges ont été appliqués.
         neighbor_cost = fitness(neighbor[:n])
         improved = neighbor_cost < cost
         if improved:
             placement, cost = neighbor, neighbor_cost
+            # Depuis ce nouveau placement, les mêmes paires donnent de nouveaux voisins.
+            remaining = swaps.copy()
+            rng.shuffle(remaining)
         rejected = 0 if improved or double_swap else rejected + 1
 
     return placement, cost

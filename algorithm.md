@@ -111,11 +111,11 @@ Chaque arête est comptée une fois, au moment où son deuxième sommet est plac
 
 ### `descend(placement, cost, trials, rng)` · améliorer un départ
 
-Une **transposition** est l’échange de deux positions. La fonction pioche une position parmi les qubits affectés et une autre position distincte. Si la seconde position est aussi affectée, deux qubits logiques échangent leurs emplacements. Si elle est libre, un seul qubit logique change de qubit physique. Comme la liste est une permutation, les numéros restent distincts après l’échange.
+Une **transposition** est l’échange de deux positions. La fonction construit et mélange la liste des paires admissibles. Dans chaque paire, au moins une position est affectée. Si les deux le sont, deux qubits logiques échangent leurs emplacements. Si l’une est libre, un seul qubit logique change de qubit physique. Comme la liste est une permutation, les numéros restent distincts après l’échange.
 
 Par exemple, dans `[2, 0, 4, 1, 3]`, échanger les positions 1 et 3 donne `[2, 1, 4, 0, 3]`. Pour `fitness`, le placement passe donc de `[2, 0, 4]` à `[2, 1, 4]`.
 
-La descente garde un voisin $x'$ uniquement si $F(x')<F(x)$. Quand 20 essais simples consécutifs échouent, elle propose un double échange sur trois positions distinctes et évalue le résultat une seule fois. Que ce mouvement soit accepté ou refusé, la recherche reprend ensuite par des échanges simples. Le mot **voisinage** désigne l’ensemble des placements qu’un type de mouvement permet d’atteindre. Pour un placement donné, il existe $n(n-1)/2$ échanges entre deux affectations et $n(m-n)$ échanges entre une affectation et une position libre. La descente en échantillonne une partie. [Fonction dans StudentCode.py](src/StudentCode.py#L145) · [Voisinages sur les permutations, page PDF 11](documents/Graphe/FPMS-OC-8.pdf)
+La descente retire chaque paire après l’avoir essayée et garde un voisin $x'$ uniquement si $F(x')<F(x)$. Après une amélioration, elle remélange la liste complète pour explorer les voisins du nouveau placement. Après 20 échecs consécutifs ou quand la liste est épuisée, elle propose un double échange sur trois positions distinctes et évalue le résultat une seule fois. Le mot **voisinage** désigne l’ensemble des placements qu’un type de mouvement permet d’atteindre. Pour un placement donné, il existe $n(n-1)/2$ échanges entre deux affectations et $n(m-n)$ échanges entre une affectation et une position libre. [Fonction dans StudentCode.py](src/StudentCode.py#L145) · [Voisinages sur les permutations, page PDF 11](documents/Graphe/FPMS-OC-8.pdf)
 
 ### `refine_placement(best, best_cost)` · repartir près du meilleur
 
@@ -125,7 +125,7 @@ La fonction reçoit la meilleure solution trouvée jusque-là et lance **huit pa
 2. Évaluer ce nouveau départ, puis lancer une descente de 124 essais.
 3. Si le résultat améliore le meilleur connu, le garder et revenir à deux échanges. Sinon, garder le meilleur connu et passer à la taille suivante de perturbation. Après quatre échanges, revenir à deux.
 
-La perturbation permet d’atteindre une zone que la descente stricte pourrait manquer. C’est l’idée de **recherche à voisinage variable** vue au cours. [Fonction dans StudentCode.py](src/StudentCode.py#L177) · [Pseudo-code du cours, pages PDF 30 à 32](documents/Graphe/metaheurisitque.pdf)
+La perturbation permet d’atteindre une zone que la descente stricte pourrait manquer. C’est l’idée de **recherche à voisinage variable** vue au cours. [Fonction dans StudentCode.py](src/StudentCode.py#L181) · [Pseudo-code du cours, pages PDF 30 à 32](documents/Graphe/metaheurisitque.pdf)
 
 ### `search_placement()` · répartir le budget et choisir la solution finale
 
@@ -143,10 +143,10 @@ $$
 10\times101+8\times(1+124)=2\,010\ \text{évaluations de }F.
 $$
 
-La fonction renvoie le placement optimisé, le meilleur coût observé et le coût du placement direct. Le programme utilise le placement direct comme résultat de référence et conserve toujours le meilleur coût **observé pendant ce lancement**. La graine Python fixe les tirages de la recherche. Qiskit peut faire varier le score d’un lancement à l’autre. [Fonction dans StudentCode.py](src/StudentCode.py#L200)
+La fonction renvoie le placement optimisé, le meilleur coût observé et le coût du placement direct. Le programme utilise le placement direct comme résultat de référence et conserve toujours le meilleur coût **observé pendant ce lancement**. La graine Python fixe les tirages de la recherche. Qiskit peut faire varier le score d’un lancement à l’autre. Tous les départs et les huit passages d’affinage utilisent la même descente sans répétition sur les neuf instances. [Fonction dans StudentCode.py](src/StudentCode.py#L204)
 
 ### Chargement et export
 
-`instance_selector(instance_num)`, fourni dans `source.py`, lit le fichier de circuit, choisit la machine simulée qui lui correspond et renvoie la machine, le circuit, `n` et `m`. Le bloc final de `StudentCode.py` lance la recherche, puis écrit le placement suivi de son coût sur une ligne dans `solutions/Groupe7_Challenge_<numéro>.txt`. Par exemple, pour le placement fictif `[2, 0, 4]` et le coût 37, la ligne serait `2 0 4 37`. [Chargement de l’instance](src/source.py#L104) · [Export](src/StudentCode.py#L252)
+`instance_selector(instance_num)`, fourni dans `source.py`, lit le fichier de circuit, choisit la machine simulée qui lui correspond et renvoie la machine, le circuit, `n` et `m`. Le bloc final de `StudentCode.py` lance la recherche, puis écrit le placement suivi de son coût sur une ligne dans `solutions/Groupe7_Challenge_<numéro>.txt`. Par exemple, pour le placement fictif `[2, 0, 4]` et le coût 37, la ligne serait `2 0 4 37`. [Chargement de l’instance](src/source.py#L104) · [Export](src/StudentCode.py#L256)
 
 Les scores mesurés et les variantes essayées sont consignés dans les documents du dépôt. [Derniers placements exportés](README.md#solutions-du-groupe-7) · [Comparaison et pistes d’amélioration](EXP_TOM.md)
