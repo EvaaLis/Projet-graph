@@ -28,27 +28,161 @@ backend,circuit,n,m = instance_selector(instance_num)
 ##     A vous de jouer !  
 ##-------------------------------------------------------
 
-###### Votre code ici
-
-###### A faire : un algorithme d'optimisation qui minimise la fonction fitness,
-###### Cette fonction qui accepte en entrée :
-###### une liste de n parmi m (n<=m) entiers deux à deux distincts
-###### N'oubliez pas d'écrire la solution dans Groupe[numero_du_groupe]_Instance_[instance_num].txt
-
-###### /!\ Attention /!\
-###### Il est possible que la ligne 122 de code source.py : qasmfile=f".\Instances\{l.rstrip()}.qasm"
-###### crée un problème à l'execution si le chemin n'est pas le bon,
-###### en particulier sous Linux. Essayer de la remplacer par
-###### qasmfile=f"./Instances/{l.rstrip()}.qasm". Cela devrait résoudre le problème.
-
-###### Voici un test (à supprimer !) pour s'assurer que tout va bien
-for i in range(1,10):
-    instance_num = i     #### Entre 1 et 9 inclue
-
-    backend,circuit,n,m = instance_selector(instance_num)
-
-    r = fitness(list(range(n)))
-    print(f"n = {n}, m = {m} et fitness_test = {r}. Instance {instance_num} ok !")
+from heapq import nsmallest
+from pathlib import Path
+from random import Random
 
 
-    
+GROUP_NUMBER = 7
+
+# Les mêmes réglages s'appliquent aux neuf instances.
+# Chaque départ dispose de 101 évaluations, placement initial compris.
+RESTARTS = 10
+TRIALS_PER_START = 100
+SEED = 7
+
+# Largeur de la construction en faisceau et nombre de placements complets
+# évalués avec fitness avant de choisir le point de départ d'une descente guidée.
+BEAM_WIDTH = 64
+GUIDED_CANDIDATES = 4
+
+
+def circuit_interactions():
+    """Compte les interactions et relève l'ordre d'apparition des qubits."""
+    weights = [{} for _ in range(n)]
+    order = {}
+    for instruction in circuit.data:
+        if len(instruction.qubits) != 2 or instruction.operation.name == "barrier":
+            continue
+
+        first, second = (circuit.find_bit(qubit).index for qubit in instruction.qubits)
+        count = weights[first].get(second, 0) + 1
+        weights[first][second] = weights[second][first] = count
+        order[first] = order[second] = None
+
+    # Les clés du dictionnaire gardent leur ordre d'insertion.
+    # Les qubits sans opération à deux qubits seront placés en dernier.
+    isolated = [qubit for qubit in range(n) if qubit not in order]
+    return weights, list(order), isolated
+
+
+def graph_candidates(order, weights, penalties, rng):
+    """Construit les départs guidés en gardant les 64 meilleurs choix partiels."""
+    # Dans chaque placement, l'indice est le numéro du qubit logique.
+    # La valeur -1 indique que ce qubit n'a pas encore de qubit physique.
+    # Chaque entrée est classée par pénalité, puis par tirage en cas d'égalité.
+    partials = [(0, 0, [-1] * n)]
+    for logical in order:
+        extensions = []
+        for penalty, _, placement in partials:
+            used = set(placement)
+            neighbors = [
+                (placement[other], weight)
+                for other, weight in weights[logical].items()
+                if placement[other] != -1
+            ]
+
+            # Essayer les qubits physiques libres. On ajoute uniquement
+            # la pénalité des liens vers les qubits déjà placés.
+            for physical in range(m):
+                if physical in used:
+                    continue
+
+                extra = 0
+                for neighbor, weight in neighbors:
+                    extra += weight * penalties[physical][neighbor]
+
+                candidate = placement.copy()
+                candidate[logical] = physical
+                extensions.append((penalty + extra, rng.random(), candidate))
+
+        partials = nsmallest(BEAM_WIDTH, extensions)
+
+    candidates = []
+    for _, _, placement in partials[:GUIDED_CANDIDATES]:
+        # Les n premières positions sont prêtes pour fitness. Les qubits
+        # physiques libres vont en fin de liste pour les échanges ultérieurs.
+        free_qubits = [physical for physical in range(m) if physical not in placement]
+        candidates.append(placement + free_qubits)
+    return candidates
+
+
+def descend(placement, cost, trials, rng):
+    """Essaie des échanges. Garde un voisin si sa profondeur diminue."""
+    for _ in range(trials):
+        # La première position est affectée. La seconde peut être libre.
+        # Le décalage saute la première position lors du second tirage.
+        first = rng.randrange(n)
+        second = rng.randrange(m - 1)
+        if second >= first:
+            second += 1
+
+        # Exemple pour n = 3. Échanger les positions 1 et 3 de [2, 0, 4, 1, 3]
+        # donne le placement [2, 1, 4] en utilisant le qubit libre 1.
+        neighbor = placement.copy()
+        neighbor[first], neighbor[second] = placement[second], placement[first]
+        neighbor_cost = fitness(neighbor[:n])
+        if neighbor_cost < cost:
+            placement, cost = neighbor, neighbor_cost
+
+    return placement, cost
+
+
+def search_placement():
+    """Lance plusieurs descentes et conserve le meilleur placement trouvé."""
+    initial = list(range(m))
+    best_mapping = initial[:n]
+    baseline_cost = fitness(best_mapping)
+    best_cost = baseline_cost
+    if m == 1:
+        return best_mapping, best_cost, baseline_cost
+
+    random_rng = Random(SEED)
+    weights, order, isolated = circuit_interactions()
+    distances = backend.coupling_map.distance_matrix.tolist()
+    # Une connexion directe a une distance de 1 et une pénalité nulle.
+    penalties = [[distance ** 2 - 1 for distance in row] for row in distances]
+
+    for restart in range(RESTARTS):
+        # 1. Préparer les candidats de départ et leur coût.
+        rng = random_rng
+        if restart == 0:
+            starts = [(initial.copy(), baseline_cost)]
+        elif restart % 2 == 0:
+            shuffled = initial.copy()
+            rng.shuffle(shuffled)
+            starts = [(shuffled, fitness(shuffled[:n]))]
+        else:
+            # Les départs guidés ont leurs propres tirages. Ils alternent
+            # entre le parcours inverse du circuit et le parcours direct.
+            guided_number = restart // 2
+            rng = Random(SEED + guided_number)
+            traversal = order[::-1] if guided_number % 2 == 0 else order
+            candidates = graph_candidates(traversal + isolated, weights, penalties, rng)
+            starts = [(candidate, fitness(candidate[:n])) for candidate in candidates]
+
+        # 2. Partir du candidat le moins coûteux. Le choix du départ et
+        # la descente se partagent les 101 évaluations de ce passage.
+        placement, cost = min(starts, key=lambda start: start[1])
+        trials = TRIALS_PER_START + 1 - len(starts)
+        placement, cost = descend(placement, cost, trials, rng)
+
+        # 3. Comparer le résultat de cette descente au meilleur déjà trouvé.
+        if cost < best_cost:
+            best_mapping, best_cost = placement[:n], cost
+
+    return best_mapping, best_cost, baseline_cost
+
+
+if __name__ == "__main__":
+    mapping, cost, baseline_cost = search_placement()
+
+    # La ligne contient les n numéros des qubits physiques, puis leur coût.
+    # Le dossier de rendu se trouve à la racine du projet.
+    solutions_dir = Path(__file__).resolve().parents[1] / "solutions"
+    solutions_dir.mkdir(exist_ok=True)
+    output = solutions_dir / f"Groupe{GROUP_NUMBER}_Challenge_{instance_num}.txt"
+    values = " ".join(map(str, [*mapping, cost]))
+    output.write_text(f"{values}\n", encoding="utf-8")
+    print(f"Instance {instance_num} — coût initial {baseline_cost}, meilleur coût {cost}")
+    print(f"Résultat écrit dans {output}")
