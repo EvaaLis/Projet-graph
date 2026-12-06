@@ -39,6 +39,9 @@ GROUP_NUMBER = 7
 # Chaque départ dispose de 101 évaluations, placement initial compris.
 RESTARTS = 10
 TRIALS_PER_START = 100
+STAGNATION_LIMIT = 20
+REFINEMENT_ROUNDS = 8
+REFINEMENT_TRIALS = 124
 SEED = 7
 
 # Largeur de la construction en faisceau et nombre de placements complets
@@ -48,22 +51,29 @@ GUIDED_CANDIDATES = 4
 
 
 def circuit_interactions():
-    """Compte les interactions et relève l'ordre d'apparition des qubits."""
+    """Compte les interactions avec et sans priorité au début du circuit."""
     weights = [{} for _ in range(n)]
+    early_weights = [{} for _ in range(n)]
     order = {}
-    for instruction in circuit.data:
+    midpoint = len(circuit.data) // 2
+    for index, instruction in enumerate(circuit.data):
         if len(instruction.qubits) != 2 or instruction.operation.name == "barrier":
             continue
 
         first, second = (circuit.find_bit(qubit).index for qubit in instruction.qubits)
         count = weights[first].get(second, 0) + 1
         weights[first][second] = weights[second][first] = count
+
+        # Le second comptage double le poids des portes de la première moitié.
+        weight = 2 if index < midpoint else 1
+        early_count = early_weights[first].get(second, 0) + weight
+        early_weights[first][second] = early_weights[second][first] = early_count
         order[first] = order[second] = None
 
     # Les clés du dictionnaire gardent leur ordre d'insertion.
     # Les qubits sans opération à deux qubits seront placés en dernier.
     isolated = [qubit for qubit in range(n) if qubit not in order]
-    return weights, list(order), isolated
+    return weights, early_weights, list(order), isolated
 
 
 def graph_candidates(order, weights, penalties, rng):
@@ -108,7 +118,8 @@ def graph_candidates(order, weights, penalties, rng):
 
 
 def descend(placement, cost, trials, rng):
-    """Essaie des échanges. Garde un voisin si sa profondeur diminue."""
+    """Essaie des échanges simples, puis un double échange en cas de blocage."""
+    rejected = 0
     for _ in range(trials):
         # La première position est affectée. La seconde peut être libre.
         # Le décalage saute la première position lors du second tirage.
@@ -121,24 +132,57 @@ def descend(placement, cost, trials, rng):
         # donne le placement [2, 1, 4] en utilisant le qubit libre 1.
         neighbor = placement.copy()
         neighbor[first], neighbor[second] = placement[second], placement[first]
+
+        double_swap = rejected == STAGNATION_LIMIT and m > 2
+        if double_swap:
+            # Trois positions distinctes empêchent les deux échanges de s'annuler.
+            third = rng.choice([pos for pos in range(m) if pos not in (first, second)])
+            neighbor[first], neighbor[third] = neighbor[third], neighbor[first]
+
+        # Un seul appel à fitness, même quand deux échanges ont été appliqués.
         neighbor_cost = fitness(neighbor[:n])
-        if neighbor_cost < cost:
+        improved = neighbor_cost < cost
+        if improved:
             placement, cost = neighbor, neighbor_cost
+        rejected = 0 if improved or double_swap else rejected + 1
 
     return placement, cost
 
 
+def refine_placement(best, best_cost):
+    """Perturbe le meilleur placement, puis relance une descente."""
+    rng = Random(SEED + RESTARTS)
+    strength = 2
+    for _ in range(REFINEMENT_ROUNDS):
+        candidate = best.copy()
+        for _ in range(strength):
+            first = rng.randrange(n)
+            second = (first + rng.randrange(1, m)) % m
+            candidate[first], candidate[second] = candidate[second], candidate[first]
+
+        cost = fitness(candidate[:n])
+        candidate, cost = descend(candidate, cost, REFINEMENT_TRIALS, rng)
+        if cost < best_cost:
+            best, best_cost = candidate, cost
+            strength = 2
+        else:
+            # Essayer des perturbations de 2, 3 puis 4 échanges.
+            strength = 2 if strength == 4 else strength + 1
+
+    return best, best_cost
+
+
 def search_placement():
-    """Lance plusieurs descentes et conserve le meilleur placement trouvé."""
+    """Lance plusieurs descentes, puis affine le meilleur résultat."""
     initial = list(range(m))
-    best_mapping = initial[:n]
-    baseline_cost = fitness(best_mapping)
+    best_placement = initial
+    baseline_cost = fitness(initial[:n])
     best_cost = baseline_cost
     if m == 1:
-        return best_mapping, best_cost, baseline_cost
+        return best_placement[:n], best_cost, baseline_cost
 
     random_rng = Random(SEED)
-    weights, order, isolated = circuit_interactions()
+    weights, early_weights, order, isolated = circuit_interactions()
     distances = backend.coupling_map.distance_matrix.tolist()
     # Une connexion directe a une distance de 1 et une pénalité nulle.
     penalties = [[distance ** 2 - 1 for distance in row] for row in distances]
@@ -158,7 +202,9 @@ def search_placement():
             guided_number = restart // 2
             rng = Random(SEED + guided_number)
             traversal = order[::-1] if guided_number % 2 == 0 else order
-            candidates = graph_candidates(traversal + isolated, weights, penalties, rng)
+            # Les deux derniers départs guidés favorisent les portes précoces.
+            guided_weights = early_weights if guided_number in (3, 4) else weights
+            candidates = graph_candidates(traversal + isolated, guided_weights, penalties, rng)
             starts = [(candidate, fitness(candidate[:n])) for candidate in candidates]
 
         # 2. Partir du candidat le moins coûteux. Le choix du départ et
@@ -169,9 +215,10 @@ def search_placement():
 
         # 3. Comparer le résultat de cette descente au meilleur déjà trouvé.
         if cost < best_cost:
-            best_mapping, best_cost = placement[:n], cost
+            best_placement, best_cost = placement, cost
 
-    return best_mapping, best_cost, baseline_cost
+    best_placement, best_cost = refine_placement(best_placement, best_cost)
+    return best_placement[:n], best_cost, baseline_cost
 
 
 if __name__ == "__main__":
