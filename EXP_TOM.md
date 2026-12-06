@@ -134,21 +134,18 @@ Sur la 3, les trois paires de scores sont **114 → 116**, **115 → 108** et **
 
 ## Pistes d'amélioration
 
-Les plus grands écarts du dernier lot sont sur les instances **3** (119 contre 108) et **5** (313 contre 308). La construction par groupes a amélioré la 8 dans deux essais contrôlés. L’instance **5** a montré un gain lors de l’essai sans répétition (317 à 309 à graine de compilation fixe).
-
-| Instance | Structure du graphe des interactions | Piste prioritaire |
+| Priorité | Dernier lot | Objectif |
 |---|---|---|
-| 3 | Les 45 paires possibles de ses 10 qubits interagissent. | Vérifier si une partie des départs sans répétition conserve le gain. |
-| 5 | 148 portes à deux qubits se répartissent sur 31 paires. | Exploiter les gains répétés des échanges sans répétition. |
-| 6 | Trois groupes de 6, 4 et 4 qubits sans interaction entre groupes. | Chercher à retrouver le coût de 25 en conservant les résultats des autres instances. |
-| 8 | Deux groupes de 16 et 4 qubits sans interaction entre groupes. | Confirmer sur plusieurs graines le gain des départs par groupes. |
+| 3 et 5 | 119 pour une référence de 108, et 313 pour une référence de 308 | Retrouver plus régulièrement les coûts de 107 et 309 obtenus lors d’essais contrôlés. |
+| 8 et 9 | 21 pour une référence de 17, et 40 pour une référence de 36 | Rapprocher les deux scores des références. La 9 a déjà atteint 36 dans un lot précédent. |
+| 4 | 31 pour une référence de 30 | Vérifier si une amélioration générale suffit à combler le dernier point. |
+| 1, 2, 6 et 7 | À la référence ou en dessous | Surveiller ces scores pendant les comparaisons. Les optima de 2 et 7 sont connus. |
 
-Les tailles des groupes et les nombres de paires sont calculés à partir des opérations à deux qubits des [circuits fournis](Instances).
+1. **Élargir la construction guidée à budget fixe.** Passer `BEAM_WIDTH` de 64 à 128 pour conserver davantage de placements partiels à chaque étape. Garder quatre candidats complets évalués par départ guidé et **2 010 appels à `fitness`**. Mesurer si la diversité supplémentaire améliore les scores médians et combien de temps prend la construction. Garder la même largeur sur les neuf instances. [Matrice des plus courts chemins, page PDF 62](documents/Graphe/TEAMS-OC-3.pdf)
+2. **Mesurer le gain d’un affinage plus long.** Passer de huit à seize descentes d’affinage, avec 125 évaluations par passage, soit **3 010 au total**. Comparer dans le même lancement le coût après 2 010 évaluations et après 3 010. Le programme continue depuis le meilleur placement déjà trouvé. On peut ainsi attribuer un gain aux 1 000 évaluations supplémentaires et mesurer le temps qu’elles coûtent. [Recherche à voisinage variable, pages PDF 2 à 4](documents/Graphe/TEAMS-META-Partie2.pdf)
+3. **Construire un départ par affectation partielle.** Après avoir fixé quelques qubits, choisir un groupe de qubits logiques non encore placés qui n'interagissent pas entre eux. Pour chaque qubit du groupe, calculer le coût des emplacements libres d'après ses liens avec les qubits déjà placés. Un problème d’affectation attribue alors des emplacements distincts au groupe. Tester cette construction à la place d’un départ guidé et conserver `fitness` pour évaluer la solution complète. [Problème d'affectation, pages PDF 1 à 3](documents/Graphe/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
 
-1. **Répartir les échanges sans répétition entre les départs.** Tester la variante sur une partie des départs initiaux en conservant les descentes actuelles pour les départs guidés par groupes. Cette répartition vise à garder les gains constatés sur les instances 3, 5 et 6 et les scores actuels sur les instances 8 et 9.
-2. **Résoudre une petite affectation pour proposer un départ.** Après avoir fixé quelques qubits, choisir des qubits logiques restants qui n'interagissent pas entre eux. Pour chacun, calculer le coût de chaque emplacement libre à partir de ses liens avec les qubits fixés, puis résoudre l'affectation de ce groupe. Le cours donne un modèle par flot de coût minimum. Cette étape minimise le coût local de distance pour les liens pris en compte. Le placement complet reste évalué avec `fitness`. [Problème d'affectation, pages PDF 1 à 3](documents/Graphe/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
-
-**Comment comparer.** Tester une modification à la fois à **2 010 appels à `fitness` par instance**. Comparer les versions avec les mêmes graines de recherche et de compilation, puis répéter avec plusieurs graines. Relever le meilleur score, le score médian et le temps de calcul. Utiliser les instances 2 et 7, dont les optima sont connus, comme contrôles. Vérifier les neuf instances avec les mêmes paramètres avant de générer un nouveau lot d'exports.
+**Comment trancher.** Commencer par élargir le faisceau, une modification isolée à budget fixe. Comparer les versions sur les neuf instances avec les mêmes graines de recherche et de compilation, puis répéter sur plusieurs graines. Rapporter le nombre de médianes améliorées et dégradées, les écarts à la référence et le temps de calcul. Tester le budget supplémentaire dans une comparaison séparée.
 
 ## Exécution et rendu
 
