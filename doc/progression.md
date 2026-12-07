@@ -9,3 +9,5 @@
 - Tableau et limites : [résultats.md](résultats.md). Avant tout nouvel ajout, confirmer sur plusieurs graines ; aucun réglage après observation.
 - Dernier code de Julia testé avec ses 200 s par instance ; comparaison avec les références du PDF : [tableau final](comparaison_finale.md). Budgets différents, aucun classement général.
 - Préparation des deux départs GRASP par recuit rapide (10 000 mouvements), descente/VNS inchangés : 5 gains, 2 pertes, 2 égalités à 2 010 appels (graines 7). Un seul essai ; pas de gain garanti.
+- Cinq pistes isolées : confirmation sur graines 17/27, recuit 10 gains/4 pertes/4 égalités, guidage 7/3/8. [Détails](cinq_pistes.md).
+- Guidage puis recuit testé sur 9 instances × 3 graines : 5 gains/8 pertes/14 égalités face au recuit seul. Donc intégration du recuit vrai après les départs/descentes ; face à Tom, graines 7 : 3 gains, 0 perte, 6 égalités. [Résultats et limites](combinaison.md).

@@ -100,15 +100,15 @@ La phase VNS a amélioré le coût trouvé après les départs sur les instances
 Les chiffres de la première colonne utilisent seulement les appels des départs, dont le nombre exact figure dans le CSV ; ce n’est pas une référence à budget égal face à la colonne finale. Les données brutes incluent les allocations, les appels réels, le nombre d’allocations distinctes et les temps. **Un seul couple de graines a été testé : il faudra plusieurs graines pour confirmer les écarts.** Aucun paramètre n’a été retouché après observation des résultats.
  Les anciens essais à 100 appels ne permettent pas d’attribuer un éventuel gain à la combinaison seule : le budget est aussi beaucoup plus grand.
 
-Les paramètres sont ceux de la signature de `recherche_hybride` : `nb_departs`, `alpha` et `k_max` règlent la diversification ; `budget_depart` et `budget_vns` règlent la durée des descentes. À budget total fixé, davantage de départs réduit la part disponible pour le VNS. Augmenter `alpha` autorise plus de candidats dans la RCL, sans garantir que les allocations finales seront toutes différentes.
+Dans la version VNS testée ici, `nb_departs`, `alpha` et `k_max` réglaient la diversification ; `budget_depart` et `budget_vns` réglaient la durée des descentes. À budget total fixé, davantage de départs réduit la part disponible pour la phase finale. Augmenter `alpha` autorise plus de candidats dans la RCL, sans garantir que les allocations finales seront toutes différentes.
 
-Pour utiliser la combinaison sur l’instance chargée, depuis un script qui importe `StudentCode` :
+Pour utiliser la version **actuelle**, dont la phase finale est désormais le recuit vrai, depuis un script qui importe `StudentCode` :
 
 ```python
 mapping, cout, appels = StudentCode.recherche_hybride(
     budget=2010, graine=7, nb_departs=5,
-    budget_depart=200, budget_vns=125, k_max=3, alpha=0.3,
-    iterations_preparation=0)  # Version avant préparation des départs
+    budget_depart=200, alpha=0.3,
+    iterations_preparation=10000)
 ```
 
 Les essais contrôlent aussi les contraintes de validité et les budgets ; 12 petits cas artificiels ont vérifié le cache, la conservation du meilleur coût et la reproductibilité avec un objectif déterministe. Aucun fichier de rendu de groupe n’est généré à cette étape.
@@ -138,3 +138,15 @@ Protocole : neuf instances, un essai par instance, graine Python 7 et graine Qis
 **Bilan de cet essai : 5 améliorations (4, 5, 7, 8, 9), 2 dégradations (1, 3), 2 égalités (2, 6).** La préparation du score approché ne garantit donc pas une meilleure fitness sur chaque instance. Un seul couple de graines a été testé ; cette comparaison n’établit pas une supériorité générale.
 
 La préparation des deux départs prend en moyenne **0.218 seconde par instance** dans cette campagne, incluse dans le temps total. Elle utilise zéro appel à `fitness` ; les neuf recherches ont chacune effectué 2 010 appels réels. Contrôles : validité des placements, absence de recompilations en cache et respect du budget. Les six fonctions préexistantes de construction, évaluation, descente et VNS ont été comparées syntaxiquement et restent inchangées. Sur trois petits budgets avec un coût déterministe, désactiver la préparation redonne les mêmes allocations, coûts et compteurs que la version précédente.
+
+## Cinq pistes expérimentales séparées
+
+Le [rapport des cinq pistes](cinq_pistes.md) compare recuit vrai, égalités limitées, VNS diversifié, guidage et tabou à la référence VNS. Exploration sur sept instances, puis confirmation des deux finalistes sur neuf instances et deux nouvelles graines. Bilan de confirmation : recuit 10 victoires / 4 défaites / 4 égalités ; guidage 7 / 3 / 8. Les régressions restent visibles et les budgets réels sont détaillés. Aucune modification du programme pendant ces deux campagnes ; l'intégration décidée ensuite est décrite ci-dessous.
+
+## Choix après essai de la combinaison
+
+Guidage puis recuit, chacun recevant la moitié du budget restant : **5 victoires, 8 défaites, 14 égalités face au recuit seul**, sur neuf instances et trois graines, à plafond total de 2 010 appels. Le critère de sélection fixé avant les essais n'est pas satisfait. Le gain marqué sur la 9 ne compense pas une fréquence de pertes supérieure ; détails et amplitudes dans [combinaison.md](combinaison.md).
+
+**Intégration retenue : départs préparés → descentes → recuit sur la vraie fitness.** La préparation, les descentes et le cache ne changent pas. `recuit_vrai` remplace seulement l'appel final au VNS. L'ancienne fonction VNS est conservée pour comparer ; les trois algorithmes initiaux restent dans `algorithmes_simples.py`. Les paramètres propres au VNS sont retirés de la signature active de `recherche_hybride`.
+
+Sur les trois graines, le recuit seul gagne 13 fois, perd 5 fois et fait 9 égalités face à la référence ; sur les seules graines 17/27, bilan 10/4/4. Le code reste court et utilise le recuit du cours 3.1 p. 29–39, avec les paramètres déjà testés. Comparaison mise à jour avec Tom, Julia et le PDF dans [comparaison_finale.md](comparaison_finale.md).

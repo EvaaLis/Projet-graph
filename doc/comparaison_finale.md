@@ -2,6 +2,40 @@
 
 **Ce tableau rassemble les coûts observés et publiés ; les budgets et les types de mesure diffèrent. Il ne constitue pas un classement des algorithmes à conditions égales.** Une profondeur plus petite est meilleure.
 
+## Dernière version intégrée : recuit sur le vrai coût
+
+Le test guidage puis recuit ne satisfait pas le critère annoncé : 5 victoires, 8 défaites, 14 égalités face au recuit seul sur 27 essais. **Version retenue : départs préparés → descentes → recuit vrai**, à la place du VNS final. [Protocole, comparaison et vérifications](combinaison.md).
+
+| Instance | Notre VNS préparé, graine 7 | Notre version intégrée, graine 7 | Notre version intégrée, médiane 7/17/27 | Tom, graine 7 | Julia, graine 7 | Assistant GRASP | IBM SABRE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 32 | 32 | 31 | 34 | 30 | 31 | 50 |
+| 2 | 59 | 59 | 59 | 59 | 59 | 59* | 59* |
+| 3 | 116 | 116 | 117 | 116 | 116 | 113 | 108 |
+| 4 | 29 | 29 | 29 | 30 | 30 | 30 | 35 |
+| 5 | 310 | 309 | 312 | 309 | 315 | 308 | 323 |
+| 6 | 28 | 25 | 25 | 25 | 25 | 25 | 25 |
+| 7 | 22 | 22 | 22 | 22 | 22 | 22* | 22* |
+| 8 | 21 | 22 | 22 | 24 | 17 | 17 | 17 |
+| 9 | 45 | 42 | 46 | 42 | 37 | 36 | 51 |
+
+Les comparaisons ci-dessous utilisent **la graine 7 pour nous et les essais déjà disponibles de Tom/Julia**, pas notre meilleur résultat parmi les graines. La médiane de nos trois graines est donnée séparément ; les autres méthodes n'ont pas été relancées sur 17/27.
+
+| Notre version actuelle face à… | Victoires | Défaites | Égalités |
+|---|---:|---:|---:|
+| Notre VNS avec départs préparés | 3 | 1 | 5 |
+| Tom relancé | **3** | **0** | **6** |
+| Julia relancée | 2 | 3 | 4 |
+| Assistant, GRASP du PDF | 1 | 5 | 3 |
+| IBM, SABRE du PDF | 4 | 2 | 3 |
+
+Face à Tom, nous gagnons sur 1/4/8 ; égalité ailleurs. Face à Julia, gains sur 4/5, pertes sur 1/8/9. Face au GRASP de l'assistant, gain sur 4, égalité sur 2/6/7, pertes sur 1/3/5/8/9. Les principaux retards demeurent donc les instances **3, 8 et 9**, et le petit écart sur la 5. Les nouvelles graines confirment la sensibilité : sur la 9, notre recuit obtient 42, 49 puis 46 ; la référence VNS obtenait 45, 50 puis 37.
+
+Nous et Tom : même plafond de 2 010 appels, graines Python/Qiskit 7. Le recuit peut s'arrêter avant ce plafond sur certains essais ; c'est un plafond égal, pas toujours un nombre identique de compilations. Julia conserve ses 200 secondes et ses arrêts propres ; budget du PDF inconnu. Sur 2/7 avec graine 7, le coût de notre recuit est déduit des optima déjà atteints dans la partie commune, vérifiés de nouveau pendant le test combiné. Les autres coûts du recuit viennent des campagnes isolées ; le code intégré a été contrôlé identique à la variante testée et relancé sur 6/7. La graine de compilation n'est imposée que dans les tests, pas dans `source.py`.
+
+Sources nouvelles : [exploration](resultats_cinq_pistes_exploration.csv), [confirmation](resultats_cinq_pistes_confirmation.csv), [combinaison](resultats_cinq_pistes_combinaison.csv). Versions de Tom (`1f1e388`) et Julia (`c185842`) déjà analysées ci-dessous ; aucune nouvelle exécution de leurs branches pendant cette campagne.
+
+## Historique : trois premières méthodes et versions VNS
+
 | Instance | Ancienne descente | Ancien GRASP | Ancien VNS | Hybride initial | Départs préparés | Tom relancé | Julia relancée | Assistant : GRASP | IBM : SABRE |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 | 39 | 41 | 46 | 31 | 32 | 34 | 30 | 31 | 50 |

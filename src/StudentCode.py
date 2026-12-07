@@ -28,7 +28,7 @@ backend,circuit,n,m = instance_selector(instance_num)
 ##     A vous de jouer !  
 ##-------------------------------------------------------
 
-# Combinaison : plusieurs departs, descentes, puis VNS sur le meilleur.
+# Combinaison : plusieurs départs, descentes, puis recuit sur le vrai coût.
 import math
 import random
 
@@ -179,6 +179,7 @@ def preparer_depart(mapping, poids, distances, hasard, nb_iterations):
     return meilleur
 
 
+# Ancienne phase finale, conservée pour les comparaisons expérimentales.
 def voisinage_variable(mapping, budget, cache, hasard,
                        budget_descente=125, k_max=3, nb_tours=20):
     """Perturber le meilleur, descendre, et garder seulement les améliorations."""
@@ -217,18 +218,53 @@ def voisinage_variable(mapping, budget, cache, hasard,
     return meilleur, meilleur_cout
 
 
-def recherche_hybride(budget=2010, graine=7, nb_departs=5,
-                     budget_depart=200, budget_vns=125, k_max=3, alpha=0.3,
-                     iterations_preparation=10000):
-    """Plusieurs départs → descentes → VNS. Retourne mapping, coût, appels.
+def recuit_vrai(mapping, budget, cache, hasard):
+    """Recuit simulé du cours : accepter parfois une hausse de la profondeur."""
+    courant = mapping.copy()
+    cout_courant = evaluer(courant, cache)
+    meilleur, meilleur_cout = courant.copy(), cout_courant
+    temperature = 3.0
+    # Limiter aussi les propositions : les voisins en cache ne dépensent pas d'appel.
+    maximum = 10 * max(0, budget - len(cache))
+    for proposition in range(maximum):
+        if len(cache) >= budget or m < 2:
+            break
 
-    Diversité : nb_departs, alpha, k_max.
-    Intensité : budget_depart et budget_vns (appels maximum par descente).
-    iterations_preparation : mouvements du recuit rapide ; 0 retrouve l’ancienne version.
+        # 1. Proposer un échange ou utiliser un qubit physique libre.
+        voisin = courant.copy()
+        i = hasard.randrange(n)
+        p = hasard.choice([p for p in range(m) if p != voisin[i]])
+        if p in voisin:
+            j = voisin.index(p)
+            voisin[i], voisin[j] = voisin[j], voisin[i]
+        else:
+            voisin[i] = p
+
+        # 2. Comparer les vrais coûts ; la température autorise des détours.
+        cout = evaluer(voisin, cache)
+        difference = cout - cout_courant
+        if difference <= 0 or hasard.random() < math.exp(-difference / temperature):
+            courant, cout_courant = voisin, cout
+
+        # 3. Garder le meilleur séparément, puis refroidir progressivement.
+        if cout < meilleur_cout:
+            meilleur, meilleur_cout = voisin.copy(), cout
+        temperature = max(0.05, temperature * 0.995)
+    return meilleur, meilleur_cout
+
+
+def recherche_hybride(budget=2010, graine=7, nb_departs=5,
+                     budget_depart=200, alpha=0.3,
+                     iterations_preparation=10000):
+    """Départs préparés → descentes → recuit vrai. Retourne mapping, coût, appels.
+
+    Diversité : nb_departs et alpha ; le recuit final peut quitter un minimum local.
+    Intensité : budget_depart (appels maximum pour chaque descente).
+    iterations_preparation : mouvements du recuit rapide ; 0 désactive la préparation.
     budget est le maximum TOTAL d'appels réels, toutes étapes comprises.
     """
     assert budget >= 1 and nb_departs >= 1
-    assert budget_depart >= 1 and budget_vns >= 1 and k_max >= 1
+    assert budget_depart >= 1
     assert 0 <= alpha <= 1 and iterations_preparation >= 0
     hasard = random.Random(graine)
     cache = {}
@@ -260,9 +296,8 @@ def recherche_hybride(budget=2010, graine=7, nb_departs=5,
             meilleur = mapping
             meilleur_cout = cout
 
-    # Étape 3 : utiliser le budget restant pour le VNS depuis le meilleur.
+    # Étape 3 : explorer le vrai coût par recuit depuis le meilleur départ amélioré.
     if len(cache) < budget:
-        meilleur, meilleur_cout = voisinage_variable(
-            meilleur, budget, cache, hasard, budget_vns, k_max)
+        meilleur, meilleur_cout = recuit_vrai(meilleur, budget, cache, hasard)
 
     return meilleur, meilleur_cout, len(cache)
