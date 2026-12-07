@@ -9,3 +9,6 @@
 -Comment coder la solution ?
 -Mouvement: Comment passer d'une solution à une autre ?
 -L'ensemble des mouvements nous donne le voisinage de la solution
+
+
+Tu peux donc lire une instance en te posant trois questions : quels qubits sont utilisés, quelles opérations leur sont appliquées, et quelles paires doivent interagir ?
