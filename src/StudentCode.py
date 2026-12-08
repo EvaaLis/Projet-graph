@@ -237,7 +237,7 @@ def optimiser_instance(numero, solution_connue):
 
 
 # ---------------------------------------------------------------------
-#  Lancement (mêmes réglages pour toutes les instances)
+#  Lancement (mêmes réglages pour toutes les instances à cause des consignes, à voir pour le challenge)
 # ---------------------------------------------------------------------
 
 GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
