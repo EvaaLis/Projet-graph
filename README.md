@@ -31,18 +31,19 @@ py -3.12 StudentCode.py
 
 ### macOS et Linux
 
-La procédure est la même sur macOS et Linux. Depuis la racine du dépôt, ouvrir un terminal Bash ou Zsh et vérifier que `python3 --version` indique **Python 3.12**. Créer ensuite un environnement virtuel et installer Qiskit.
+**1. Ouvrir le terminal à la racine du projet.** C’est le dossier qui contient ce `README.md` et le sous-dossier `src`. Dans VS Code, ouvrir le dossier du projet puis choisir **Terminal → Nouveau terminal**. La commande `ls` doit afficher `README.md` et `src`.
+
+**2. Installer Qiskit une seule fois.** Vérifier que `python3 --version` indique **Python 3.12**, puis exécuter ces deux commandes dans le terminal.
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install qiskit==1.2.4
+.venv/bin/python -m pip install qiskit==1.2.4
 ```
 
-Le chargeur fourni utilise des chemins Windows. La commande suivante crée des liens vers les fichiers QASM dans un dossier temporaire, exécute le script, puis supprime les liens à la fin. [Chargement des instances](src/source.py)
+**3. Lancer le calcul.** Depuis le même terminal, copier-coller **tout le bloc ci-dessous**, de la première ligne jusqu’à la dernière ligne `PY` comprise, puis appuyer sur Entrée. Le bloc lance le programme avec le Python de l’environnement virtuel et prépare automatiquement les chemins des fichiers QASM. [Chargement des instances](src/source.py)
 
 ```bash
-python - <<'PY'
+.venv/bin/python - <<'PY'
 from pathlib import Path
 import subprocess
 import sys
@@ -57,7 +58,7 @@ with TemporaryDirectory() as dossier:
 PY
 ```
 
-Le script exécute les neuf instances et affiche le placement retenu et sa profondeur pour chacune. Le bloc `RÉSUMÉ` rassemble les résultats à la fin. [Script principal](src/StudentCode.py)
+Le calcul démarre avec le message `Démarrage de l’instance 1`. Une fois les neuf instances traitées, le bloc `RÉSUMÉ` affiche les résultats. Pour relancer le calcul plus tard, rouvrir le terminal à la racine du projet et reprendre à l’étape 3. [Script principal](src/StudentCode.py)
 
 ## Évaluer l’algorithme
 
