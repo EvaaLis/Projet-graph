@@ -158,6 +158,19 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
 
 
 # ---------------------------------------------------------------------
+#  ÉTAPE 2 : sélection du meilleur candidat selon le vrai coût
+# ---------------------------------------------------------------------
+
+def etape2(candidats, memoire, circuit, backend):
+    meilleur, cout_meilleur = candidats[0], vrai_cout(candidats[0], memoire, circuit, backend)
+    for placement in candidats:
+        cout = vrai_cout(placement, memoire, circuit, backend)
+        if cout < cout_meilleur:
+            meilleur, cout_meilleur = list(placement), cout
+    return meilleur, cout_meilleur
+
+
+# ---------------------------------------------------------------------
 #  ÉTAPE 3 : recherche locale avec le vrai coût
 # ---------------------------------------------------------------------
 
@@ -224,11 +237,7 @@ def optimiser_instance(numero, solution_connue):
         candidats.append(list(solution_connue))
 
     # Étape 2 : vrai coût des candidats, on garde le meilleur
-    meilleur, cout_meilleur = candidats[0], vrai_cout(candidats[0], memoire, circuit_i, backend_i)
-    for placement in candidats:
-        cout = vrai_cout(placement, memoire, circuit_i, backend_i)
-        if cout < cout_meilleur:
-            meilleur, cout_meilleur = list(placement), cout
+    meilleur, cout_meilleur = etape2(candidats, memoire, circuit_i, backend_i)
     print("   départ de l'étape 3 : coût", cout_meilleur)
 
     # Étape 3 : recherche locale avec le vrai coût
