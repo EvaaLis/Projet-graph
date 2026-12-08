@@ -238,7 +238,7 @@ def optimiser_instance(numero, solution_connue):
 #  Lancement (mêmes réglages pour toutes les instances)
 # ---------------------------------------------------------------------
 
-GROUPE = "Groupe18"          # <- ton numéro de groupe
+GROUPE = "Groupe18"          # <- notre numéro de groupe : 7
 TEMPS = 200                  # secondes MAXIMUM par instance (9 instances = 30 minutes au plus)
 ARRET_SANS_PROGRES = 80      # on passe à l'instance suivante si le coût ne baisse plus pendant 80 secondes
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
