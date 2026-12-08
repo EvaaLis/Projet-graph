@@ -162,11 +162,17 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
 # ---------------------------------------------------------------------
 
 def etape2(candidats, memoire, circuit, backend):
+    total = len(candidats)
+    prochain_log = time.time() + INTERVALLE_LOG
     meilleur, cout_meilleur = candidats[0], vrai_cout(candidats[0], memoire, circuit, backend)
-    for placement in candidats:
+    for numero, placement in enumerate(candidats, start=1):
         cout = vrai_cout(placement, memoire, circuit, backend)
         if cout < cout_meilleur:
             meilleur, cout_meilleur = list(placement), cout
+        maintenant = time.time()
+        if maintenant >= prochain_log and numero < total:
+            print(f"   [Étape 2] Candidats évalués : {numero}/{total} | Meilleur coût : {cout_meilleur}", flush=True)
+            prochain_log = maintenant + INTERVALLE_LOG
     return meilleur, cout_meilleur
 
 
@@ -180,7 +186,13 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
     meilleur, cout_meilleur = list(depart), cout_depart
     sans_progres = 0                                           # essais depuis le dernier progrès
     dernier_record = time.time()
-    while time.time() < heure_fin and time.time() - dernier_record < ARRET_SANS_PROGRES:
+    prochain_log = dernier_record + INTERVALLE_LOG
+    while (maintenant := time.time()) < heure_fin and time.time() - dernier_record < ARRET_SANS_PROGRES:
+        if maintenant >= prochain_log:
+            print(f"   [Étape 3] Meilleur coût : {cout_meilleur} | Budget restant : {heure_fin - maintenant:.0f} s",
+                  flush=True)
+            prochain_log = maintenant + INTERVALLE_LOG
+
         if random.random() < PART_GUIDEE:                      # parfois : parmi 20 voisins, celui que le coût approximatif préfère
             voisins = [creer_voisin(courant, nb_positions) for essai in range(20)]
             voisin = min(voisins, key=lambda v: cout_approximatif(v, interactions, distances))
@@ -202,7 +214,6 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
         if cout_courant < cout_meilleur:                       # nouveau record
             meilleur, cout_meilleur = list(courant), cout_courant
             dernier_record = time.time()
-            print("   nouveau meilleur coût :", cout_meilleur)
 
         # Après plus de 80 essais sans amélioration du placement courant,
         # on repart du meilleur placement trouvé et on le perturbe.
@@ -214,6 +225,11 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
                 courant = creer_voisin(courant, nb_positions)
             cout_courant = vrai_cout(courant, memoire, circuit, backend)
             sans_progres = 0
+
+    if maintenant >= heure_fin:
+        print("   [Arrêt] Budget de temps de l’instance atteint.", flush=True)
+    else:
+        print(f"   [Arrêt] Aucune amélioration du meilleur coût depuis {ARRET_SANS_PROGRES} s.", flush=True)
     return meilleur, cout_meilleur
 
 
@@ -232,15 +248,17 @@ def optimiser_instance(numero, solution_connue):
     # 1. produire des candidats avec le coût approximatif ;
     # 2. les comparer avec le coût réel ;
     # 3. poursuivre la recherche autour du meilleur candidat.
+    print("   [Étape 1] Recherche des candidats avec le coût approximatif.", flush=True)
     candidats = etape1(nb_qubits, nb_positions, interactions, distances, 10)
     if solution_connue is not None:
         candidats.append(list(solution_connue))
 
     # Étape 2 : vrai coût des candidats, on garde le meilleur
+    print(f"   [Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
     meilleur, cout_meilleur = etape2(candidats, memoire, circuit_i, backend_i)
-    print("   départ de l'étape 3 : coût", cout_meilleur)
 
     # Étape 3 : recherche locale avec le vrai coût
+    print(f"   [Étape 3] Recherche locale | Coût de départ : {cout_meilleur}", flush=True)
     return etape3(meilleur, cout_meilleur, nb_positions, interactions, distances, memoire, circuit_i, backend_i,
                   debut + TEMPS)
 
@@ -253,6 +271,7 @@ GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
 TEMPS = 200                  # secondes MAXIMUM par instance (9 instances = 30 minutes au plus)
 ARRET_SANS_PROGRES = 80      # on passe à l'instance suivante si le coût ne baisse plus pendant 80 secondes
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
+INTERVALLE_LOG = 30          # secondes entre deux points d’avancement
 
 # Nos meilleures solutions déjà trouvées (facultatif) : numéro d'instance : [liste]
 MEILLEURS = {
@@ -262,7 +281,7 @@ MEILLEURS = {
 resultats = {}
 for numero in range(1, 10):                                    # instances 1 à 9
     print()
-    print("===== Instance", numero, "=====")
+    print(f"===== Démarrage de l’instance {numero} =====", flush=True)
     resultats[numero] = optimiser_instance(numero, MEILLEURS.get(numero))
     print("Association :", resultats[numero][0])
     print("Coût :", resultats[numero][1])
