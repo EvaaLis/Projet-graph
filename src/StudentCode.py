@@ -50,10 +50,15 @@ def preparer_modele(circuit, backend, nb_positions):
                 b = circuit.find_bit(instruction.qubits[1]).index
                 interactions[(a, b)] = interactions.get((a, b), 0) + 1
 
+        # distances[i][j] contient le nombre minimal de connexions à parcourir
+        # entre les positions physiques i et j.
+        # La valeur 99 représente une distance encore inconnue.
         distances = [[0 if i == j else 99 for j in range(nb_positions)] for i in range(nb_positions)]   # 99 = "infini"
         for a, b in backend.coupling_map.get_edges():          # positions voisines : distance 1
             distances[a][b] = 1
             distances[b][a] = 1
+        # Floyd-Warshall : pour chaque position intermédiaire k, on vérifie
+        # si le chemin de i à j est plus court en passant par k.
         for k in range(nb_positions):                          # plus courts chemins (Floyd-Warshall)
             for i in range(nb_positions):
                 for j in range(nb_positions):
@@ -68,6 +73,11 @@ def cout_approximatif(placement, interactions, distances):
     """Coût approximatif d'un placement (calcul très rapide)."""
     if interactions is None:
         return random.random()                                 # pas de modèle : coût au hasard
+    # On pénalise les interactions entre qubits éloignés, en tenant compte
+    # de leur fréquence dans le circuit. Deux positions voisines ne sont
+    # pas pénalisées, car leur distance vaut 1.
+    # Cette estimation sert à comparer rapidement les placements ;
+    # elle ne donne pas le coût exact calculé par Qiskit.
     total = 0
     for (a, b), nb_portes in interactions.items():             # voisins (distance 1) = 0, sinon ça coûte
         total = total + nb_portes * (distances[placement[a]][placement[b]] - 1)
@@ -76,6 +86,8 @@ def cout_approximatif(placement, interactions, distances):
 
 def vrai_cout(placement, memoire, circuit, backend):
     """Vrai coût (lent). La mémoire évite de recalculer deux fois le même placement."""
+    # Un tuple peut servir de clé de dictionnaire, contrairement à une liste.
+    # On peut ainsi retrouver le coût d'un placement déjà évalué.
     cle = tuple(placement)
     if cle not in memoire:
         memoire[cle] = fitness_inner(list(placement), circuit, backend)
@@ -103,11 +115,16 @@ def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature,
     courant = random.sample(range(nb_positions), nb_qubits)
     cout_courant = cout_approximatif(courant, interactions, distances)
     meilleur, cout_meilleur = courant, cout_courant
+    # Le même facteur est appliqué à chaque itération :
+    # après nb_iterations, la température initiale est divisée par 50.
     facteur = (1.0 / 50.0) ** (1.0 / nb_iterations)            # à la fin, température = départ / 50
     for iteration in range(nb_iterations):
         candidat = creer_voisin(courant, nb_positions)
         cout_candidat = cout_approximatif(candidat, interactions, distances)
         difference = cout_candidat - cout_courant
+        # Une amélioration est toujours acceptée. Une dégradation peut aussi
+        # être acceptée pour sortir d'un minimum local. Cette possibilité
+        # diminue lorsque la température baisse.
         if difference <= 0 or random.random() < math.exp(-difference / temperature):   # on accepte parfois le pire
             courant, cout_courant = candidat, cout_candidat
             if cout_courant < cout_meilleur:
@@ -118,6 +135,8 @@ def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature,
 
 def etape1(nb_qubits, nb_positions, interactions, distances, duree):
     """Relance le recuit depuis des placements différents pendant `duree` secondes ; garde les 40 meilleurs."""
+    # On estime l'écart de coût moyen entre placements voisins pour choisir
+    # une température initiale adaptée à l'échelle des coûts de l'instance.
     somme = 0                                                  # température de départ = écart de coût typique entre voisins
     for mesure in range(30):
         p = random.sample(range(nb_positions), nb_qubits)
@@ -154,6 +173,8 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
             voisin = creer_voisin(courant, nb_positions)
 
         cout_voisin = vrai_cout(voisin, memoire, circuit, backend)
+        # Accepter aussi les coûts égaux permet d'explorer plusieurs placements
+        # sur un plateau, avec la possibilité de trouver ensuite une amélioration.
         if cout_voisin <= cout_courant:                        # meilleur OU égal : on l'accepte (égal = pour se déplacer)
             if cout_voisin < cout_courant:
                 sans_progres = 0
@@ -168,6 +189,10 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
             dernier_record = time.time()
             print("   nouveau meilleur coût :", cout_meilleur)
 
+        # Après plus de 80 essais sans amélioration du placement courant,
+        # on repart du meilleur placement trouvé et on le perturbe.
+        # Ce compteur est distinct du délai d'arrêt ARRET_SANS_PROGRES,
+        # qui mesure le temps écoulé depuis le dernier meilleur coût.
         if sans_progres > 80:                                  # bloqué : on secoue le meilleur placement (2 à 5 changements)
             courant = list(meilleur)
             for i in range(random.randint(2, 5)):
@@ -188,6 +213,10 @@ def optimiser_instance(numero, solution_connue):
     interactions, distances = preparer_modele(circuit_i, backend_i, nb_positions)
 
     # Étape 1 : recherche rapide avec le coût approximatif (10 secondes)
+    # La recherche combine trois phases :
+    # 1. produire des candidats avec le coût approximatif ;
+    # 2. les comparer avec le coût réel ;
+    # 3. poursuivre la recherche autour du meilleur candidat.
     candidats = etape1(nb_qubits, nb_positions, interactions, distances, 10)
     if solution_connue is not None:
         candidats.append(list(solution_connue))
