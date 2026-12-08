@@ -98,8 +98,10 @@ def creer_voisin(placement, nb_positions):
     """UN petit changement : déplacer un qubit vers une place libre, ou échanger deux qubits."""
     nouveau = list(placement)
     libres = [p for p in range(nb_positions) if p not in placement]
+
     if len(libres) > 0 and random.random() < 0.5:
         nouveau[random.randrange(len(nouveau))] = random.choice(libres)
+
     else:
         i, j = random.sample(range(len(nouveau)), 2)
         nouveau[i], nouveau[j] = nouveau[j], nouveau[i]
@@ -111,7 +113,7 @@ def creer_voisin(placement, nb_positions):
 # ---------------------------------------------------------------------
 
 def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature, nb_iterations):
-    """On part d'un placement au hasard ; on accepte parfois un placement moins bon, de moins en moins souvent."""
+    """On part d'un placement au hasard ; on accepte parfois un placement moins bon, de moins en moins souvent avec la température qui baisse."""
     courant = random.sample(range(nb_positions), nb_qubits)
     cout_courant = cout_approximatif(courant, interactions, distances)
     meilleur, cout_meilleur = courant, cout_courant
@@ -238,12 +240,12 @@ def optimiser_instance(numero, solution_connue):
 #  Lancement (mêmes réglages pour toutes les instances)
 # ---------------------------------------------------------------------
 
-GROUPE = "Groupe18"          # <- notre numéro de groupe : 7
+GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
 TEMPS = 200                  # secondes MAXIMUM par instance (9 instances = 30 minutes au plus)
 ARRET_SANS_PROGRES = 80      # on passe à l'instance suivante si le coût ne baisse plus pendant 80 secondes
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
 
-# Tes meilleures solutions déjà trouvées (facultatif) : numéro d'instance : [liste]
+# Nos meilleures solutions déjà trouvées (facultatif) : numéro d'instance : [liste]
 MEILLEURS = {
     # 1: [2, 4, 15, 10, 7, 0, 6, 1, 13, 12, 11, 3],
 }
