@@ -4,35 +4,34 @@
 
 ## 1. Modéliser l’instance
 
-Chaque instance fournit un **circuit quantique** et un **graphe de couplage** qui décrit les connexions entre les qubits physiques du processeur. Le placement initial associe chaque qubit logique à une position physique distincte. Par exemple, `[2, 0, 3]` place les qubits logiques 0, 1 et 2 aux positions physiques 2, 0 et 3. C’est une **permutation partielle** de `n` positions parmi les `m` disponibles.
+Chaque instance fournit un **circuit quantique** et un **graphe de couplage** qui décrit les connexions directes entre les positions physiques du processeur. Un **placement** indique où se trouve chaque qubit logique au départ. Par exemple, `[2, 0, 3]` place les qubits logiques 0, 1 et 2 aux positions physiques 2, 0 et 3. Chaque qubit occupe une position distincte. C’est une **permutation partielle** de `n` positions parmi les `m` disponibles.
 
 La contrainte d’unicité reprend la notion d’**affectation** du cours. Le coût d’une interaction dépend ici des deux positions attribuées à la paire de qubits concernée. On représente ces dépendances par un second graphe dont les sommets sont les qubits logiques. Le poids entre deux qubits correspond au nombre de portes à deux qubits qui les font interagir. [Énoncé du projet](GOC_2026_Qubit_Allocation.pdf) · [Le problème d’affectation](Cours/TEAMS-MCGT-FlotMaxCoutMin-Affectation.pdf)
 
 ### Deux façons d’évaluer un placement
 
-- **Coût approximatif.** Pour chaque paire de qubits qui interagit, on multiplie le nombre de portes par `distance entre les positions − 1`, puis on additionne les contributions.
-- **Coût réel.** Qiskit transpile le circuit pour le processeur de l’instance avec le placement proposé. La fonction objectif du challenge renvoie la profondeur du circuit transpilé.
+Le **coût réel** est la profondeur du circuit que Qiskit obtient après l’avoir adapté au processeur et au placement de départ. La **profondeur** compte les couches d’opérations qui doivent se succéder. Par exemple, deux portes sur des qubits distincts peuvent partager une première couche. Si une troisième porte utilise ensuite les deux qubits, elle occupe une deuxième couche. Le circuit a donc une profondeur de deux. Quand les qubits nécessaires à une porte sont éloignés, Qiskit peut devoir ajouter des opérations de routage, ce qui peut augmenter la profondeur. C’est la profondeur finale que le projet cherche à minimiser. [Fonction objectif](../src/source.py)
 
-Pour le coût approximatif, le programme traite les connexions physiques comme non orientées et calcule les distances entre toutes les positions une seule fois par instance. **Floyd–Warshall** met à jour chaque distance `d[i][j]` en testant si le passage par un sommet intermédiaire `k` donne un chemin plus court. Sur le graphe linéaire `0 — 1 — 2`, le passage par 1 donne une distance de 2 entre 0 et 2. Si trois portes font interagir deux qubits placés aux extrémités, leur contribution vaut `3 × (2 − 1) = 3`. Sur deux positions adjacentes, elle vaut zéro. [Algorithme de Floyd dans le cours](Cours/TEAMS-OC-3.pdf) · [Fonction objectif](../src/source.py)
+Le **coût approximatif** permet de comparer rapidement les placements avant de les évaluer avec Qiskit. Il attribue une pénalité à chaque paire de qubits qui interagit, en fonction de la distance entre leurs positions. Deux positions voisines sont à une connexion l’une de l’autre. En soustrayant 1 à la distance, on leur donne une pénalité nulle. Plus les positions sont éloignées et plus les deux qubits interagissent souvent, plus la pénalité augmente.
 
-Cette estimation favorise les placements qui rapprochent les qubits interagissant souvent. Qiskit tient aussi compte de l’ordre des portes et du routage au fil du circuit. Deux placements peuvent donc être classés différemment selon le coût utilisé.
+Le programme calcule une seule fois par instance la distance minimale entre toutes les positions, en traitant chaque connexion comme utilisable dans les deux sens. **Floyd–Warshall** teste pour chaque paire si passer par une position intermédiaire raccourcit le trajet connu. Sur le chemin `0 — 1 — 2`, aller de 0 à 2 en passant par 1 demande deux connexions. Si trois portes font interagir les qubits placés en 0 et en 2, leur contribution au score est `3 × (2 − 1) = 3`. Le programme additionne ensuite les contributions de toutes les paires qui interagissent. [Algorithme de Floyd dans le cours](Cours/TEAMS-OC-3.pdf) · [Calcul du coût approximatif](../src/StudentCode.py)
 
-### Voisinage d’un placement
-
-Deux mouvements produisent un placement voisin. On peut échanger les positions de deux qubits ou déplacer un qubit vers une position encore libre. À partir de `[2, 0, 3]`, un échange donne par exemple `[0, 2, 3]`. Sur un processeur qui possède la position libre 1, un déplacement donne `[2, 1, 3]`. Les deux mouvements préservent l’unicité des positions.
+Le score approximatif regroupe les portes par paire. La profondeur obtenue avec Qiskit dépend aussi de l’ordre des portes, des opérations que le routage ajoute et de celles qui peuvent partager une couche. Un placement bien classé par le score approximatif peut donc donner un circuit plus profond qu’un autre.
 
 ## 2. Déroulement de la recherche
 
 ### Étape 1 · Produire des candidats par recuit simulé
 
-Chaque recuit commence par un placement aléatoire. La température initiale est estimée à partir des écarts absolus de coût approximatif entre placements voisins, ce qui l’adapte à l’échelle des coûts de l’instance.
+Chaque recuit commence par un placement aléatoire et explore des **placements voisins**, obtenus en appliquant un seul mouvement au placement courant. Par exemple, à partir de `[2, 0, 3]`, échanger les positions des deux premiers qubits donne `[0, 2, 3]`. Déplacer le deuxième qubit vers la position libre 1 donne `[2, 1, 3]`.
+
+La température initiale est estimée à partir des écarts absolus de coût approximatif entre placements voisins, ce qui l’adapte à l’échelle des coûts de l’instance.
 
 ```text
 Tant que le budget de l’étape permet de lancer un recuit :
     Tirer un placement initial et fixer la température de départ
     À chaque itération :
         Tirer un voisin et calculer son écart de coût approximatif Δ
-        Accepter le voisin si Δ ≤ 0, sinon avec la probabilité exp(−Δ / T)
+        Accepter le voisin si son coût est inférieur ou égal au coût courant. S’il coûte Δ de plus, l’accepter avec la probabilité exp(−Δ / T), où T est la température.
         Enregistrer le meilleur placement du recuit et abaisser T
     Ajouter le meilleur placement de ce recuit aux candidats
 Classer les candidats distincts et transmettre les mieux classés
@@ -55,7 +54,7 @@ Le même cache est utilisé pendant la recherche locale. Sa clé est le placemen
 
 ### Étape 3 · Améliorer le placement par recherche locale
 
-Le **placement courant** sert à générer les voisins. Le **meilleur placement enregistré** est conservé séparément et sert de point de départ aux perturbations.
+Le **placement courant** sert à générer les voisins. Le meilleur placement enregistré est conservé séparément et sert de point de départ aux perturbations. Un **nouveau record** est atteint quand la profondeur du circuit obtenu avec le placement courant descend en dessous de la meilleure profondeur enregistrée jusque-là. Après une perturbation, le placement courant peut s’améliorer plusieurs fois avant de battre ce record.
 
 ```text
 Initialiser le placement courant et le meilleur placement avec le candidat retenu
@@ -72,7 +71,7 @@ Retourner le meilleur placement enregistré et son coût
 
 Accepter un voisin de même coût permet de traverser un **plateau** et d’essayer d’autres mouvements. La recherche autour des bons placements relève de l’**intensification**. Les perturbations apportent de la **diversification** en déplaçant la recherche vers de nouveaux placements. [Métaheuristiques, partie 1](Cours/TEAMS-META-Partie1.pdf) · [Métaheuristiques, partie 2](Cours/TEAMS-META-Partie2.pdf)
 
-Le programme distingue deux formes de stagnation. Le nombre d’essais sans amélioration du **placement courant** sert à décider quand perturber le placement. Le temps écoulé depuis le dernier **record** sert à décider quand arrêter la recherche. Un second critère d’arrêt limite le temps total consacré à l’instance.
+Le programme compte les essais sans amélioration du **placement courant** pour décider quand le perturber. Il mesure aussi le temps écoulé depuis la dernière baisse du **meilleur coût** pour décider quand arrêter la recherche. Un second critère d’arrêt limite le temps total consacré à l’instance.
 
 ## 3. Choix de l’approche et limites
 
