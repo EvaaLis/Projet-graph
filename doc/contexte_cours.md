@@ -1,7 +1,7 @@
 # Contexte du cours pour le projet Qubit Allocation
 
 > Synthèse de reprise du 7 décembre 2026 : **17 PDF de `doc/Cours2/`, 748 pages**, texte extrait et examen visuel des pages, schémas, tableaux et pseudo-codes. Les références sont les **pages du PDF depuis 1**, annotations et titres compris, pas les numéros imprimés des diapositives.
-> Détails, formules, pseudo-codes, précautions et inventaire : [contexte_cours_detaille.md](contexte_cours_detaille.md). Une adaptation proposée n’est ni une méthode déjà implémentée ni une performance démontrée.
+> Une version détaillée (formules, pseudo-codes, précautions) existe dans l’historique git (`doc/contexte_cours_detaille.md`, commit `f74f84f`). Une adaptation proposée n’est ni une méthode déjà implémentée ni une performance démontrée.
 
 ## Préférence et problème réel
 
@@ -59,4 +59,4 @@
 - Représentation initiale simple : liste de longueur `n` + ensemble des physiques libres. Alternative : permutation de longueur `m`, affectations dans le préfixe ; clé de cache **seulement** `tuple(x[:n])`.
 - Voisinage simple complet : `n(n-1)/2` échanges + `n(m-n)` remplacements. Un échange dans le mapping est une décision de recherche, pas une porte SWAP exécutée.
 - Cache, validité, graine de recherche fixée, compteur d’appels réels, temps et meilleur coût ; arrêt au budget même au milieu d’un voisinage. La graine Python ne fixe pas Qiskit : contrôler le protocole sans modifier silencieusement le code fourni.
-- Comparer sur les neuf instances à budgets et graines comparables, avec médiane/dispersion et temps ; isoler chaque ajout. Les [notes détaillées](contexte_cours_detaille.md) contiennent l’inventaire complet et les précautions de reprise.
+- Comparer sur les neuf instances à budgets et graines comparables, avec médiane/dispersion et temps ; isoler chaque ajout.

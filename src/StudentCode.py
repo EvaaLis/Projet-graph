@@ -28,64 +28,68 @@ backend,circuit,n,m = instance_selector(instance_num)
 ##     A vous de jouer !  
 ##-------------------------------------------------------
 
-# Combinaison : plusieurs départs, descentes, puis recuit sur le vrai coût.
+# =====================================================================
+# Piste 1 : recuits avec réchauffages, puis élite réévaluée.
+#
+# Constat qui motive cette version : fitness est BRUITÉE. source.py ne fixe
+# pas la graine de Qiskit, donc un même placement peut donner 309 puis 353
+# (instance 5). Toutes les observations d'un placement sont donc conservées ;
+# son coût est la plus petite profondeur que fitness a renvoyée pour lui.
+#
+# Méthodes du cours utilisées (doc/contexte_cours.md) :
+#   - départs multiples + construction GRASP (3.2 p. 6-14), départs préparés
+#     par un recuit sur un score rapide (3.1 p. 29-39) : repris tels quels ;
+#   - recuit simulé sur le vrai coût (3.1 p. 29-39), modifié : température
+#     proportionnelle au coût, et plusieurs cycles (réchauffage) ;
+#   - élitisme (3.2 p. 24, 30-31) : on garde les meilleurs placements et on
+#     les réévalue à la fin pour profiter du bruit sans se faire piéger.
+# Les versions précédentes sont dans src/historique_algos.py
+# (récit : doc/progression.md, tableau : doc/resultats.md).
+# =====================================================================
 import math
 import random
+import statistics
+import time
+
+nb_appels = 0  # compilations Qiskit réellement effectuées
 
 
-def evaluer(mapping, cache):
-    """Une seule compilation par allocation pendant un essai."""
-    cle = tuple(mapping)
-    if cle not in cache:
-        assert len(mapping) == n and len(set(mapping)) == n
-        assert all(0 <= p < m for p in mapping)
-        cache[cle] = fitness(mapping)
-    return cache[cle]
+def verifier(mapping):
+    """Une solution valide : n physiques distincts dans 0..m-1."""
+    assert len(mapping) == n and len(set(mapping)) == n
+    assert all(0 <= p < m for p in mapping)
 
 
-def voisins(mapping):
-    """Tous les échanges et tous les déplacements vers une place libre."""
-    liste = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            voisin = mapping.copy()
-            voisin[i], voisin[j] = voisin[j], voisin[i]
-            liste.append(voisin)
+def evaluer(mapping, observations):
+    """Compiler un placement la première fois qu'on le rencontre.
 
-    libres = [p for p in range(m) if p not in mapping]
-    for i in range(n):
-        for p in libres:
-            voisin = mapping.copy()
-            voisin[i] = p
-            liste.append(voisin)
-    return liste
-
-
-def descente(mapping, budget, cache, hasard):
-    """Première amélioration stricte ; arrêt au blocage ou au budget.
-
-    budget est une limite TOTALE d'appels : len(cache) ne peut pas la dépasser.
-    Le cache doit avoir été créé pour l'instance courante uniquement.
+    observations : dictionnaire tuple(placement) -> liste des profondeurs.
+    Retourne le coût du placement = plus petite profondeur observée.
     """
-    courant = mapping.copy()
-    cout = evaluer(courant, cache)
-    while len(cache) < budget:
-        amelioration = False
-        liste = voisins(courant)
-        hasard.shuffle(liste)
-        for voisin in liste:
-            if len(cache) >= budget:
-                break
-            cout_voisin = evaluer(voisin, cache)
-            if cout_voisin < cout:
-                courant = voisin
-                cout = cout_voisin
-                amelioration = True
-                break
-        if not amelioration:
-            break
-    return courant, cout
+    global nb_appels
+    cle = tuple(mapping)
+    if cle not in observations:
+        verifier(mapping)
+        observations[cle] = [fitness(list(mapping))]
+        nb_appels += 1
+    return min(observations[cle])
 
+
+def reevaluer(cle, observations):
+    """Un tirage de plus pour un placement déjà vu (seule source de répétition)."""
+    global nb_appels
+    observations[cle].append(fitness(list(cle)))
+    nb_appels += 1
+
+
+def meilleurs(observations, k):
+    """Les k placements de plus petit coût ; à égalité, plus petite médiane."""
+    cles = sorted(observations, key=lambda c: (min(observations[c]),
+                                               statistics.median(observations[c])))
+    return cles[:k]
+
+
+# ---------- Construction des départs (reprise de l'ancienne version) ----------
 
 def donnees_construction():
     """Poids d'interactions et distances, utilisés seulement pour construire."""
@@ -116,7 +120,6 @@ def construction_grasp(poids, distances, alpha, hasard):
     """Construction gloutonne randomisée avec une liste restreinte (RCL)."""
     mapping = []
     libres = list(range(m))
-    # Ordre simple : virtuels 0, 1, ..., n-1.
     for i in range(n):
         scores = {}
         for p in libres:
@@ -143,161 +146,123 @@ def cout_approche(mapping, poids, distances):
     return cout
 
 
-def preparer_depart(mapping, poids, distances, hasard, nb_iterations):
-    """Recuit sur le score approché, sans aucun appel à fitness."""
+def voisin_aleatoire(mapping, hasard):
+    """Échanger deux virtuels, ou déplacer un virtuel vers un physique libre."""
+    voisin = mapping.copy()
+    i = hasard.randrange(n)
+    p = hasard.choice([p for p in range(m) if p != voisin[i]])
+    if p in voisin:
+        j = voisin.index(p)
+        voisin[i], voisin[j] = voisin[j], voisin[i]
+    else:
+        voisin[i] = p
+    return voisin
+
+
+def preparer_depart(mapping, poids, distances, hasard, nb_iterations=10000):
+    """Recuit sur le score rapide, sans aucun appel à fitness."""
     courant = mapping.copy()
     cout_courant = cout_approche(courant, poids, distances)
-    meilleur = courant.copy()
-    meilleur_cout = cout_courant
+    meilleur, meilleur_cout = courant.copy(), cout_courant
     temperature = 10.0
-
     for iteration in range(nb_iterations):
-        if m < 2:
-            break
-        # 1. Proposer un échange ou un déplacement vers un physique libre.
-        candidat = courant.copy()
-        i = hasard.randrange(n)
-        p = hasard.choice([p for p in range(m) if p != candidat[i]])
-        if p in candidat:
-            j = candidat.index(p)
-            candidat[i], candidat[j] = candidat[j], candidat[i]
-        else:
-            candidat[i] = p
-
-        # 2. Accepter les améliorations et parfois une dégradation.
+        candidat = voisin_aleatoire(courant, hasard)
         cout = cout_approche(candidat, poids, distances)
         difference = cout - cout_courant
         if difference <= 0 or hasard.random() < math.exp(-difference / temperature):
-            courant = candidat
-            cout_courant = cout
+            courant, cout_courant = candidat, cout
             if cout < meilleur_cout:
-                meilleur = candidat.copy()
-                meilleur_cout = cout
-
-        # 3. Refroidir ; conserver le meilleur score rencontré, pas le dernier.
+                meilleur, meilleur_cout = candidat.copy(), cout
         temperature = max(0.001, temperature * 0.9995)
     return meilleur
 
 
-# Ancienne phase finale, conservée pour les comparaisons expérimentales.
-def voisinage_variable(mapping, budget, cache, hasard,
-                       budget_descente=125, k_max=3, nb_tours=20):
-    """Perturber le meilleur, descendre, et garder seulement les améliorations."""
-    meilleur = mapping.copy()
-    meilleur_cout = evaluer(meilleur, cache)
+# ---------- Recherche sur le vrai coût ----------
 
-    for tour in range(nb_tours):
-        k = 1
-        while k <= k_max and len(cache) < budget:
-            # Étape 1 : quitter le meilleur placement avec k petits mouvements.
-            candidat = meilleur.copy()
-            for mouvement in range(k):
-                if m < 2:
-                    break
-                i = hasard.randrange(n)
-                p = hasard.choice([p for p in range(m) if p != candidat[i]])
-                if p in candidat:
-                    j = candidat.index(p)
-                    candidat[i], candidat[j] = candidat[j], candidat[i]
-                else:
-                    candidat[i] = p
+def recuit_cycle(depart, observations, hasard, fin, nb_propositions=600):
+    """Un cycle de recuit simulé sur le vrai coût.
 
-            # Étape 2 : améliorer le placement perturbé par une descente.
-            limite = min(budget, len(cache) + budget_descente)
-            candidat, cout = descente(candidat, limite, cache, hasard)
-
-            # Étape 3 : garder le résultat s'il est meilleur ; sinon agrandir k.
-            if cout < meilleur_cout:
-                meilleur = candidat
-                meilleur_cout = cout
-                k = 1
-            else:
-                k += 1
-        if len(cache) >= budget:
+    Modifié par rapport à l'ancien recuit_vrai : la température initiale vaut
+    3 % du coût de départ (les profondeurs vont de 17 à 350 selon l'instance)
+    et décroît jusqu'à 1/50 de cette valeur en nb_propositions propositions.
+    Le meilleur n'a pas besoin d'être suivi : il reste dans observations.
+    """
+    courant = list(depart)
+    cout_courant = evaluer(courant, observations)
+    temperature = max(1.0, 0.03 * cout_courant)
+    facteur = (1 / 50) ** (1 / nb_propositions)
+    for proposition in range(nb_propositions):
+        if time.time() >= fin:
             break
-    return meilleur, meilleur_cout
-
-
-def recuit_vrai(mapping, budget, cache, hasard):
-    """Recuit simulé du cours : accepter parfois une hausse de la profondeur."""
-    courant = mapping.copy()
-    cout_courant = evaluer(courant, cache)
-    meilleur, meilleur_cout = courant.copy(), cout_courant
-    temperature = 3.0
-    # Limiter aussi les propositions : les voisins en cache ne dépensent pas d'appel.
-    maximum = 10 * max(0, budget - len(cache))
-    for proposition in range(maximum):
-        if len(cache) >= budget or m < 2:
-            break
-
-        # 1. Proposer un échange ou utiliser un qubit physique libre.
-        voisin = courant.copy()
-        i = hasard.randrange(n)
-        p = hasard.choice([p for p in range(m) if p != voisin[i]])
-        if p in voisin:
-            j = voisin.index(p)
-            voisin[i], voisin[j] = voisin[j], voisin[i]
-        else:
-            voisin[i] = p
-
-        # 2. Comparer les vrais coûts ; la température autorise des détours.
-        cout = evaluer(voisin, cache)
+        voisin = voisin_aleatoire(courant, hasard)
+        cout = evaluer(voisin, observations)
         difference = cout - cout_courant
         if difference <= 0 or hasard.random() < math.exp(-difference / temperature):
             courant, cout_courant = voisin, cout
-
-        # 3. Garder le meilleur séparément, puis refroidir progressivement.
-        if cout < meilleur_cout:
-            meilleur, meilleur_cout = voisin.copy(), cout
-        temperature = max(0.05, temperature * 0.995)
-    return meilleur, meilleur_cout
+        temperature *= facteur
 
 
-def recherche_hybride(budget=2010, graine=7, nb_departs=5,
-                     budget_depart=200, alpha=0.3,
-                     iterations_preparation=10000):
-    """Départs préparés → descentes → recuit vrai. Retourne mapping, coût, appels.
+def intensifier(observations, fin, taille_elite=10, tirages=30):
+    """Réévaluer les meilleurs placements jusqu'à `tirages` observations.
 
-    Diversité : nb_departs et alpha ; le recuit final peut quitter un minimum local.
-    Intensité : budget_depart (appels maximum pour chaque descente).
-    iterations_preparation : mouvements du recuit rapide ; 0 désactive la préparation.
-    budget est le maximum TOTAL d'appels réels, toutes étapes comprises.
+    Un tirage de plus ne peut que baisser (ou garder) le coût d'un placement.
+    Après 10 tirages identiques, le placement n'est pas bruité : on passe.
     """
-    assert budget >= 1 and nb_departs >= 1
-    assert budget_depart >= 1
-    assert 0 <= alpha <= 1 and iterations_preparation >= 0
+    for cle in meilleurs(observations, taille_elite):
+        while len(observations[cle]) < tirages and time.time() < fin:
+            reevaluer(cle, observations)
+            if len(observations[cle]) >= 10 and len(set(observations[cle])) == 1:
+                break
+
+
+def recherche_elite(duree=240, graine=7, part_intensification=0.25, alpha=0.3):
+    """Départs -> cycles de recuit -> élite réévaluée. Budget en SECONDES.
+
+    Retourne (meilleur placement, son coût, observations).
+    """
+    global nb_appels
+    nb_appels = 0
     hasard = random.Random(graine)
-    cache = {}
+    debut = time.time()
+    fin_recherche = debut + (1 - part_intensification) * duree
+    fin = debut + duree
+    observations = {}
     poids, distances = donnees_construction()
-    meilleur = None
-    meilleur_cout = float("inf")
 
-    # Étape 1 : varier les départs : identité, GRASP, aléatoire, GRASP, ...
-    for depart in range(nb_departs):
-        if len(cache) >= budget:
-            break
-        if depart == 0:
-            mapping = list(range(n))
-        elif depart % 2 == 1:
-            mapping = construction_grasp(poids, distances, alpha, hasard)
-            # Préparer les deux départs GRASP avec un recuit sur le score rapide.
-            # Une graine séparée évite de consommer les tirages de la descente.
-            if iterations_preparation > 0:
-                hasard_preparation = random.Random(graine + depart)
-                mapping = preparer_depart(mapping, poids, distances,
-                                          hasard_preparation, iterations_preparation)
-        else:
-            mapping = hasard.sample(range(m), n)
+    # 1. Départs : identité, deux GRASP préparés, deux aléatoires.
+    departs = [list(range(n))]
+    for k in range(2):
+        grasp = construction_grasp(poids, distances, alpha, hasard)
+        departs.append(preparer_depart(grasp, poids, distances,
+                                       random.Random(graine + k)))
+        departs.append(hasard.sample(range(m), n))
+    for depart in departs:
+        evaluer(depart, observations)
 
-        # Étape 2 : descendre depuis chaque départ et retenir le meilleur.
-        limite = min(budget, len(cache) + budget_depart)
-        mapping, cout = descente(mapping, limite, cache, hasard)
-        if cout < meilleur_cout:
-            meilleur = mapping
-            meilleur_cout = cout
+    # 2. Recuits successifs : un cycle sur deux depuis le meilleur placement,
+    #    sinon depuis un autre membre des 5 meilleurs (diversification).
+    cycle = 0
+    while time.time() < fin_recherche:
+        elite = meilleurs(observations, 5)
+        depart = elite[0] if cycle % 2 == 0 else hasard.choice(elite)
+        recuit_cycle(depart, observations, hasard, fin_recherche)
+        cycle += 1
 
-    # Étape 3 : explorer le vrai coût par recuit depuis le meilleur départ amélioré.
-    if len(cache) < budget:
-        meilleur, meilleur_cout = recuit_vrai(meilleur, budget, cache, hasard)
+    # 3. Intensification : réévaluer l'élite, puis choisir le meilleur.
+    intensifier(observations, fin)
+    meilleur = meilleurs(observations, 1)[0]
+    return list(meilleur), min(observations[meilleur]), observations
 
-    return meilleur, meilleur_cout, len(cache)
+
+if __name__ == "__main__":
+    debut = time.time()
+    mapping, cout, observations = recherche_elite(duree=240, graine=7)
+    verifier(mapping)
+    tirages = observations[tuple(mapping)]
+    print(f"Instance {instance_num} : coût {cout} (médiane {statistics.median(tirages)} "
+          f"sur {len(tirages)} tirages), {nb_appels} appels, "
+          f"{len(observations)} placements, {time.time() - debut:.0f} s")
+    print(mapping)
+    # Nom imposé par l'énoncé (diapositive 12) : [GROUPE]_Challenge_[instance].txt
+    with open(f"resultats/Groupe7_Challenge_{instance_num}.txt", "w") as fichier:
+        fichier.write(" ".join(str(p) for p in mapping) + f" {cout}\n")
