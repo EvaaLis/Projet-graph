@@ -1,0 +1,63 @@
+{
+  "instance": 6,
+  "seed": 42,
+  "n": 14,
+  "m": 20,
+  "iterations": 10,
+  "local_evaluation_budget": 525,
+  "alpha_values": [
+    0.1,
+    0.3,
+    0.6,
+    1.0
+  ],
+  "verification_count_in_search": 3,
+  "elite_size": 5,
+  "identity_scores": [
+    98,
+    83,
+    98,
+    90,
+    98,
+    98,
+    98
+  ],
+  "identity_median": 98,
+  "mapping": [
+    17,
+    10,
+    6,
+    19,
+    3,
+    2,
+    0,
+    14,
+    11,
+    7,
+    12,
+    13,
+    5,
+    16
+  ],
+  "search_score": 28,
+  "fresh_scores": [
+    28,
+    28,
+    28,
+    28,
+    28,
+    28,
+    28
+  ],
+  "fresh_median": 28,
+  "search_fitness_calls": 3912,
+  "search_seconds": 338.3565490000001,
+  "pdf_sabre_reference": 25,
+  "pdf_grasp_reference": 25,
+  "qiskit_version": "1.2.4",
+  "python_version": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "student_code_sha256": "aec5c328d78dec5c14c16961f2d11217c0087ee034b260aeaca2dd44fbf0ff62",
+  "source_sha256": "2741510f5ab3197d5fa265d81950ae9c7246e3f05d30b5e348eed0be58acc59f",
+  "finished_utc": "2026-12-08T13:27:21.324415+00:00",
+  "qiskit_seed_fixed": false
+}

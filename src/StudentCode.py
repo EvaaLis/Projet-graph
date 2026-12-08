@@ -20,7 +20,7 @@ def fitness(mapping):
 ##     ainsi que "backend" et "circuit" qui sont 
 ##     utiliser dans la fonction objectif (voir fitness) 
 ##-------------------------------------------------------
-instance_num=4     #### Entre 1 et 9 inclue
+instance_num= 2     #### Entre 1 et 9 inclue
 
 backend,circuit,n,m = instance_selector(instance_num)
 
@@ -272,7 +272,7 @@ if __name__ == "__main__":
     )
 
     # Une ligne contenant le mapping, suivi de son coût.
-    nom_fichier = f"Groupe{numero_groupe}_Instance_{instance_num}.txt"
+    nom_fichier = f"Groupe{numero_groupe}_Challenge_{instance_num}.txt"
     with open(nom_fichier, "w", encoding="utf-8") as fichier:
         fichier.write(" ".join(str(p) for p in solution) + f" {cout}\n")
 

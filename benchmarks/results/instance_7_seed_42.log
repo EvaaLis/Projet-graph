@@ -1,0 +1,46 @@
+Placement de référence : coût = 107
+Fitness calls: 250
+Fitness calls: 500
+Fitness calls: 750
+Après recherche locale de la référence : meilleur coût = 46
+Fitness calls: 1000
+Fitness calls: 1250
+Fitness calls: 1500
+Fitness calls: 1750
+Itération 1/10 : stratégie = interactions, alpha = 0.6, coût = 30, meilleur coût = 30
+Fitness calls: 2000
+Fitness calls: 2250
+Fitness calls: 2500
+Fitness calls: 2750
+Itération 2/10 : stratégie = chronologique, alpha = 1.0, coût = 30, meilleur coût = 30
+Fitness calls: 3000
+Fitness calls: 3250
+Fitness calls: 3500
+Itération 3/10 : stratégie = aleatoire, alpha = 1.0, coût = 50, meilleur coût = 30
+Fitness calls: 3750
+Fitness calls: 4000
+Fitness calls: 4250
+Itération 4/10 : stratégie = interactions, alpha = 1.0, coût = 37, meilleur coût = 30
+Fitness calls: 4500
+Fitness calls: 4750
+Fitness calls: 5000
+Itération 5/10 : stratégie = chronologique, alpha = 0.3, coût = 27, meilleur coût = 27
+Fitness calls: 5250
+Fitness calls: 5500
+Fitness calls: 5750
+Fitness calls: 6000
+Itération 6/10 : stratégie = aleatoire, alpha = 0.3, coût = 46, meilleur coût = 27
+Fitness calls: 6250
+Itération 7/10 : stratégie = interactions, alpha = 0.1, coût = 34, meilleur coût = 27
+Fitness calls: 6500
+Fitness calls: 6750
+Fitness calls: 7000
+Fitness calls: 7250
+Itération 8/10 : stratégie = chronologique, alpha = 0.3, coût = 30, meilleur coût = 27
+Fitness calls: 7500
+Fitness calls: 7750
+Fitness calls: 8000
+Fitness calls: 8250
+Itération 9/10 : stratégie = aleatoire, alpha = 0.1, coût = 33, meilleur coût = 27
+Fitness calls: 8500
+Itération 10/10 : stratégie = interactions, alpha = 0.6, coût = 33, meilleur coût = 27
