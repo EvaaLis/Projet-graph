@@ -52,8 +52,8 @@ def preparer_modele(circuit, backend, nb_positions):
 
         # distances[i][j] contient le nombre minimal de connexions à parcourir
         # entre les positions physiques i et j.
-        # La valeur 99 représente une distance encore inconnue.
-        distances = [[0 if i == j else 99 for j in range(nb_positions)] for i in range(nb_positions)]   # 99 = "infini"
+        # Les positions sans chemin entre elles restent à une distance infinie.
+        distances = [[0 if i == j else math.inf for j in range(nb_positions)] for i in range(nb_positions)]
         for a, b in backend.coupling_map.get_edges():          # positions voisines : distance 1
             distances[a][b] = 1
             distances[b][a] = 1
@@ -123,11 +123,10 @@ def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature,
     for iteration in range(nb_iterations):
         candidat = creer_voisin(courant, nb_positions)
         cout_candidat = cout_approximatif(candidat, interactions, distances)
-        difference = cout_candidat - cout_courant
         # Une amélioration est toujours acceptée. Une dégradation peut aussi
         # être acceptée pour sortir d'un minimum local. Cette possibilité
         # diminue lorsque la température baisse.
-        if difference <= 0 or random.random() < math.exp(-difference / temperature):   # on accepte parfois le pire
+        if cout_candidat <= cout_courant or random.random() < math.exp((cout_courant - cout_candidat) / temperature):
             courant, cout_courant = candidat, cout_candidat
             if cout_courant < cout_meilleur:
                 meilleur, cout_meilleur = courant, cout_courant
@@ -140,13 +139,15 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
     # On estime l'écart de coût moyen entre placements voisins pour choisir
     # une température initiale adaptée à l'échelle des coûts de l'instance.
     somme = 0                                                  # température de départ = écart de coût typique entre voisins
+    nb_ecarts = 0
     for mesure in range(30):
         p = random.sample(range(nb_positions), nb_qubits)
-        somme = somme + abs(cout_approximatif(creer_voisin(p, nb_positions), interactions, distances)
-                            - cout_approximatif(p, interactions, distances))
-    temperature = somme / 30
-    if temperature == 0:
-        temperature = 1
+        cout = cout_approximatif(p, interactions, distances)
+        cout_voisin = cout_approximatif(creer_voisin(p, nb_positions), interactions, distances)
+        if math.isfinite(cout) and math.isfinite(cout_voisin):
+            somme += abs(cout_voisin - cout)
+            nb_ecarts += 1
+    temperature = somme / nb_ecarts if somme else 1
 
     trouves = {}                                               # { placement : coût approximatif }
     fin = time.time() + duree
@@ -179,17 +180,17 @@ def etape2(candidats, memoire, circuit, backend, heure_fin):
 
     classes.sort(key=lambda candidat: candidat[1])
     premier = classes[0]
+    reference, profondeur_min = premier
     departs = [premier]
-    if len(classes) > 1:
-        # À profondeur égale, préférer le placement qui diffère le plus du premier.
-        reference = premier[0]
 
-        def critere_second(candidat):
-            placement, cout = candidat
-            differences = sum(a != b for a, b in zip(placement, reference))
-            return cout, -differences
+    # Dans la marge de 5 %, privilégier le placement le plus différent du premier.
+    proches = [candidat for candidat in classes[1:] if 100 * candidat[1] <= 105 * profondeur_min]
+    if proches:
+        def nombre_differences(candidat):
+            placement, _ = candidat
+            return sum(a != b for a, b in zip(placement, reference))
 
-        departs.append(min(classes[1:], key=critere_second))
+        departs.append(max(proches, key=nombre_differences))
     return departs
 
 
@@ -275,15 +276,16 @@ def optimiser_instance(numero, solution_connue):
         candidats.append(list(solution_connue))
 
     print(f"   [Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
-    departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin)
+    heure_fin_premier = heure_fin - TEMPS_SECOND_DEPART
+    departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin_premier)
     meilleur, cout_meilleur = departs[0]
 
     for indice, (depart, cout_depart) in enumerate(departs):
-        maintenant = time.time()
-        if maintenant >= heure_fin:
-            break
-        # Partager le temps restant entre les départs qui n'ont pas encore été traités.
-        heure_fin_depart = maintenant + (heure_fin - maintenant) / (len(departs) - indice)
+        heure_fin_depart = heure_fin
+        if indice == 0 and len(departs) > 1:
+            heure_fin_depart = heure_fin_premier
+        if time.time() >= heure_fin_depart:
+            continue
         print(f"   [Étape 3] Départ {indice + 1}/{len(departs)} | Coût : {cout_depart}", flush=True)
         placement, cout = etape3(depart, cout_depart, nb_positions, interactions, distances,
                                  memoire, circuit_i, backend_i, heure_fin_depart)
@@ -299,6 +301,7 @@ def optimiser_instance(numero, solution_connue):
 
 GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
 TEMPS = 200                  # secondes MAXIMUM par instance (9 instances = 30 minutes au plus)
+TEMPS_SECOND_DEPART = 30     # secondes réservées au second départ
 ARRET_SANS_PROGRES = 80      # on passe à l'instance suivante si le coût ne baisse plus pendant 80 secondes
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
 INTERVALLE_LOG = 30          # secondes entre deux points d’avancement
