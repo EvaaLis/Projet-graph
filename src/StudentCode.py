@@ -31,6 +31,7 @@ backend,circuit,n,m = instance_selector(instance_num)
 import math     # exponentielle du recuit simulé
 import random   # tirages au hasard
 import time     # mesure du temps
+from pathlib import Path
 
 # placement[i] = position du qubit i (liste de n positions toutes différentes)
 # coût approximatif = calcul RAPIDE mais pas exact ; vrai coût = fitness_inner (lent, Qiskit)
@@ -52,8 +53,8 @@ def preparer_modele(circuit, backend, nb_positions):
 
         # distances[i][j] contient le nombre minimal de connexions à parcourir
         # entre les positions physiques i et j.
-        # La valeur 99 représente une distance encore inconnue.
-        distances = [[0 if i == j else 99 for j in range(nb_positions)] for i in range(nb_positions)]   # 99 = "infini"
+        # Les positions sans chemin entre elles restent à une distance infinie.
+        distances = [[0 if i == j else math.inf for j in range(nb_positions)] for i in range(nb_positions)]
         for a, b in backend.coupling_map.get_edges():          # positions voisines : distance 1
             distances[a][b] = 1
             distances[b][a] = 1
@@ -123,11 +124,11 @@ def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature,
     for iteration in range(nb_iterations):
         candidat = creer_voisin(courant, nb_positions)
         cout_candidat = cout_approximatif(candidat, interactions, distances)
-        difference = cout_candidat - cout_courant
         # Une amélioration est toujours acceptée. Une dégradation peut aussi
         # être acceptée pour sortir d'un minimum local. Cette possibilité
         # diminue lorsque la température baisse.
-        if difference <= 0 or random.random() < math.exp(-difference / temperature):   # on accepte parfois le pire
+        if (cout_candidat <= cout_courant
+                or random.random() < math.exp((cout_courant - cout_candidat) / temperature)):
             courant, cout_courant = candidat, cout_candidat
             if cout_courant < cout_meilleur:
                 meilleur, cout_meilleur = courant, cout_courant
@@ -139,14 +140,16 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
     """Relance le recuit depuis des placements différents pendant `duree` secondes ; garde les 40 meilleurs."""
     # On estime l'écart de coût moyen entre placements voisins pour choisir
     # une température initiale adaptée à l'échelle des coûts de l'instance.
-    somme = 0                                                  # température de départ = écart de coût typique entre voisins
+    somme = 0
+    nb_ecarts = 0
     for mesure in range(30):
         p = random.sample(range(nb_positions), nb_qubits)
-        somme = somme + abs(cout_approximatif(creer_voisin(p, nb_positions), interactions, distances)
-                            - cout_approximatif(p, interactions, distances))
-    temperature = somme / 30
-    if temperature == 0:
-        temperature = 1
+        cout = cout_approximatif(p, interactions, distances)
+        cout_voisin = cout_approximatif(creer_voisin(p, nb_positions), interactions, distances)
+        if math.isfinite(cout) and math.isfinite(cout_voisin):
+            somme += abs(cout_voisin - cout)
+            nb_ecarts += 1
+    temperature = somme / nb_ecarts if somme else 1
 
     trouves = {}                                               # { placement : coût approximatif }
     fin = time.time() + duree
@@ -278,13 +281,20 @@ MEILLEURS = {
     # 1: [2, 4, 15, 10, 7, 0, 6, 1, 13, 12, 11, 3],
 }
 
+dossier_outputs = Path(__file__).resolve().parent.parent / "outputs"
+dossier_outputs.mkdir(exist_ok=True)
+
 resultats = {}
 for numero in range(1, 10):                                    # instances 1 à 9
     print()
     print(f"===== Démarrage de l’instance {numero} =====", flush=True)
     resultats[numero] = optimiser_instance(numero, MEILLEURS.get(numero))
-    print("Association :", resultats[numero][0])
-    print("Coût :", resultats[numero][1])
+    placement, cout = resultats[numero]
+    fichier = dossier_outputs / f"{GROUPE}_Challenge_{numero}.txt"
+    contenu = " ".join(str(position) for position in placement)
+    fichier.write_text(f"{contenu} {cout}", encoding="utf-8")
+    print("Association :", placement)
+    print("Coût :", cout)
 
 print()
 print("===== RÉSUMÉ =====")
