@@ -158,22 +158,39 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
 
 
 # ---------------------------------------------------------------------
-#  ÉTAPE 2 : sélection du meilleur candidat selon le vrai coût
+#  ÉTAPE 2 : sélection de deux candidats selon le vrai coût
 # ---------------------------------------------------------------------
 
-def etape2(candidats, memoire, circuit, backend):
-    total = len(candidats)
+def etape2(candidats, memoire, circuit, backend, heure_fin):
+    places_distinctes = dict.fromkeys(tuple(placement) for placement in candidats)
+    total = len(places_distinctes)
     prochain_log = time.time() + INTERVALLE_LOG
-    meilleur, cout_meilleur = candidats[0], vrai_cout(candidats[0], memoire, circuit, backend)
-    for numero, placement in enumerate(candidats, start=1):
+    classes = []
+    for numero, placement in enumerate(places_distinctes, start=1):
+        if classes and time.time() >= heure_fin:
+            break
         cout = vrai_cout(placement, memoire, circuit, backend)
-        if cout < cout_meilleur:
-            meilleur, cout_meilleur = list(placement), cout
+        classes.append((placement, cout))
         maintenant = time.time()
         if maintenant >= prochain_log and numero < total:
+            cout_meilleur = min(cout for _, cout in classes)
             print(f"   [Étape 2] Candidats évalués : {numero}/{total} | Meilleur coût : {cout_meilleur}", flush=True)
             prochain_log = maintenant + INTERVALLE_LOG
-    return meilleur, cout_meilleur
+
+    classes.sort(key=lambda candidat: candidat[1])
+    premier = classes[0]
+    departs = [premier]
+    if len(classes) > 1:
+        # À profondeur égale, préférer le placement qui diffère le plus du premier.
+        reference = premier[0]
+
+        def critere_second(candidat):
+            placement, cout = candidat
+            differences = sum(a != b for a, b in zip(placement, reference))
+            return cout, -differences
+
+        departs.append(min(classes[1:], key=critere_second))
+    return departs
 
 
 # ---------------------------------------------------------------------
@@ -199,6 +216,8 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
         else:                                                  # sinon : un voisin au hasard
             voisin = creer_voisin(courant, nb_positions)
 
+        if time.time() >= heure_fin:
+            break
         cout_voisin = vrai_cout(voisin, memoire, circuit, backend)
         # Accepter aussi les coûts égaux permet d'explorer plusieurs placements
         # sur un plateau, avec la possibilité de trouver ensuite une amélioration.
@@ -223,11 +242,13 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
             courant = list(meilleur)
             for i in range(random.randint(2, 5)):
                 courant = creer_voisin(courant, nb_positions)
+            if time.time() >= heure_fin:
+                break
             cout_courant = vrai_cout(courant, memoire, circuit, backend)
             sans_progres = 0
 
-    if maintenant >= heure_fin:
-        print("   [Arrêt] Budget de temps de l’instance atteint.", flush=True)
+    if time.time() >= heure_fin:
+        print("   [Arrêt] Budget de temps de ce départ atteint.", flush=True)
     else:
         print(f"   [Arrêt] Aucune amélioration du meilleur coût depuis {ARRET_SANS_PROGRES} s.", flush=True)
     return meilleur, cout_meilleur
@@ -238,7 +259,7 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
 # ---------------------------------------------------------------------
 
 def optimiser_instance(numero, solution_connue):
-    debut = time.time()
+    heure_fin = time.time() + TEMPS
     backend_i, circuit_i, nb_qubits, nb_positions = instance_selector(numero)
     memoire = {}                                               # mémoire des vrais coûts déjà calculés
     interactions, distances = preparer_modele(circuit_i, backend_i, nb_positions)
@@ -247,20 +268,29 @@ def optimiser_instance(numero, solution_connue):
     # La recherche combine trois phases :
     # 1. produire des candidats avec le coût approximatif ;
     # 2. les comparer avec le coût réel ;
-    # 3. poursuivre la recherche autour du meilleur candidat.
+    # 3. poursuivre la recherche à partir des deux candidats retenus.
     print("   [Étape 1] Recherche des candidats avec le coût approximatif.", flush=True)
     candidats = etape1(nb_qubits, nb_positions, interactions, distances, 10)
     if solution_connue is not None:
         candidats.append(list(solution_connue))
 
-    # Étape 2 : vrai coût des candidats, on garde le meilleur
     print(f"   [Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
-    meilleur, cout_meilleur = etape2(candidats, memoire, circuit_i, backend_i)
+    departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin)
+    meilleur, cout_meilleur = departs[0]
 
-    # Étape 3 : recherche locale avec le vrai coût
-    print(f"   [Étape 3] Recherche locale | Coût de départ : {cout_meilleur}", flush=True)
-    return etape3(meilleur, cout_meilleur, nb_positions, interactions, distances, memoire, circuit_i, backend_i,
-                  debut + TEMPS)
+    for indice, (depart, cout_depart) in enumerate(departs):
+        maintenant = time.time()
+        if maintenant >= heure_fin:
+            break
+        # Partager le temps restant entre les départs qui n'ont pas encore été traités.
+        heure_fin_depart = maintenant + (heure_fin - maintenant) / (len(departs) - indice)
+        print(f"   [Étape 3] Départ {indice + 1}/{len(departs)} | Coût : {cout_depart}", flush=True)
+        placement, cout = etape3(depart, cout_depart, nb_positions, interactions, distances,
+                                 memoire, circuit_i, backend_i, heure_fin_depart)
+        if cout < cout_meilleur:
+            meilleur, cout_meilleur = placement, cout
+
+    return list(meilleur), cout_meilleur
 
 
 # ---------------------------------------------------------------------
