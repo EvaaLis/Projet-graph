@@ -20,13 +20,13 @@ Le score approximatif regroupe les portes par paire. La profondeur obtenue avec 
 
 ## 2. Déroulement de la recherche
 
-Cette description correspond à `exp/redefine-step3` avec les réglages introduits au commit `988f9da`. Le budget nominal est de **200 s par instance**. [Code de l’algorithme](../src/StudentCode.py)
+Cette description correspond à la branche `exp/challenge`. Le budget nominal est de **600 s par instance**. [Code de l’algorithme](../src/StudentCode.py)
 
 ### Étape 1 · Produire des candidats par recuit simulé
 
 Chaque recuit commence par un placement aléatoire et explore des **placements voisins**, obtenus en appliquant un seul mouvement au placement courant. Par exemple, à partir de `[2, 0, 3]`, échanger les positions des deux premiers qubits donne `[0, 2, 3]`. Déplacer le deuxième qubit vers la position libre 1 donne `[2, 1, 3]`.
 
-La température initiale est estimée sur 30 paires de placements voisins. Chaque recuit effectue 20 000 itérations et termine à un cinquantième de la température initiale. De nouveaux recuits sont lancés pendant une fenêtre de 10 s. Le programme conserve les 40 meilleurs placements distincts, ou tous les placements trouvés s’il y en a moins.
+La température initiale est estimée sur 30 paires de placements voisins. Chaque recuit effectue 20 000 itérations et termine à un cinquantième de la température initiale. De nouveaux recuits sont lancés pendant une fenêtre de 30 s. Le programme conserve les 40 meilleurs placements distincts, ou tous les placements trouvés s’il y en a moins.
 
 ```text
 Tant que le budget de l’étape permet de lancer un recuit :
@@ -41,17 +41,17 @@ Classer les candidats distincts et transmettre les mieux classés
 
 Le **recuit simulé** accepte parfois une dégradation pour sortir d’un minimum local. Cette possibilité diminue avec la température. Les départs aléatoires répétés explorent plusieurs régions de l’espace des placements. [Métaheuristiques, partie 1](Cours/TEAMS-META-Partie1.pdf)
 
-### Étape 2 · Sélectionner un ou deux départs avec Qiskit
+### Étape 2 · Sélectionner jusqu’à quatre départs avec Qiskit
 
-Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il évalue les candidats distincts jusqu’à l’échéance fixée à 30 s avant la fin du budget total. Le premier départ est le placement de profondeur minimale. En cas d’égalité, il garde le premier candidat évalué.
+Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il consacre jusqu’à 45 s à l’évaluation des candidats distincts. Le premier départ est le placement de profondeur minimale. En cas d’égalité, il garde le premier candidat évalué.
 
-Le second départ est choisi parmi les autres candidats dont la profondeur est inférieure ou égale à **105 %** de celle du premier. Le programme retient celui qui affecte le plus grand nombre de qubits logiques à des positions différentes de celles du premier départ. Si aucun autre candidat ne satisfait le seuil, la recherche locale utilise un seul départ.
+Pour choisir chaque départ suivant, le programme compte combien d’affectations diffèrent entre le candidat et chacun des départs déjà retenus. Il privilégie le candidat dont la plus petite de ces distances est la plus grande. Il applique cette règle aux candidats dont la profondeur se situe dans une marge de **5 %** du meilleur, puis élargit la marge à **10 %** si nécessaire. Il complète les quatre départs avec les meilleurs candidats restants selon la profondeur, dans la limite des placements distincts évalués.
 
-Le cache des coûts réels est partagé entre la sélection et les deux recherches locales. Sa clé est le placement complet.
+Le cache des coûts réels est partagé entre la sélection et tous les départs de la recherche locale. Sa clé est le placement complet.
 
 ### Étape 3 · Améliorer le placement par recherche locale
 
-Avec deux départs, le premier peut tourner jusqu’à 30 s avant la fin du budget. Le second commence dès la fin du premier et peut utiliser tout le temps restant. Avec un seul départ, celui-ci peut utiliser tout le temps restant après la sélection. Chaque départ s’arrête à son échéance ou après **80 s sans nouveau record**. Le résultat de l’instance est le meilleur placement obtenu sur l’ensemble des départs.
+Avec quatre départs, les échéances tombent à 4, 6, 8 et 10 min après le début de l’instance. Les étapes 1 et 2 sont comprises dans les quatre premières minutes. Chaque départ s’arrête à son échéance ou après **80 s sans nouveau record**. Le suivant démarre immédiatement et dispose aussi du temps économisé, sous réserve de garder 120 s par départ encore à lancer. Le résultat de l’instance est le meilleur placement obtenu sur l’ensemble des départs.
 
 Le **placement courant** sert à générer les voisins. Le meilleur placement enregistré est conservé séparément et sert de point de départ aux perturbations. Un **nouveau record** est atteint quand la profondeur du circuit obtenu avec le placement courant descend en dessous de la meilleure profondeur enregistrée jusque-là. Après une perturbation, le placement courant peut s’améliorer plusieurs fois avant de battre ce record.
 

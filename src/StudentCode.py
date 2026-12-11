@@ -152,8 +152,8 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
     temperature = somme / nb_ecarts if somme else 1
 
     trouves = {}                                               # { placement : coût approximatif }
-    fin = time.time() + duree
-    while time.time() < fin:
+    fin = time.monotonic() + duree
+    while time.monotonic() < fin:
         placement, cout = recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature, 20000)
         trouves[tuple(placement)] = cout
     classes = sorted((cout, placement) for placement, cout in trouves.items())   # du meilleur au moins bon
@@ -161,38 +161,49 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
 
 
 # ---------------------------------------------------------------------
-#  ÉTAPE 2 : sélection de deux candidats selon le vrai coût
+#  ÉTAPE 2 : sélection des départs selon le vrai coût
 # ---------------------------------------------------------------------
 
 def etape2(candidats, memoire, circuit, backend, heure_fin):
     places_distinctes = dict.fromkeys(tuple(placement) for placement in candidats)
     total = len(places_distinctes)
-    prochain_log = time.time() + INTERVALLE_LOG
+    prochain_log = time.monotonic() + INTERVALLE_LOG
     classes = []
     for numero, placement in enumerate(places_distinctes, start=1):
-        if classes and time.time() >= heure_fin:
+        if classes and time.monotonic() >= heure_fin:
             break
         cout = vrai_cout(placement, memoire, circuit, backend)
         classes.append((placement, cout))
-        maintenant = time.time()
+        maintenant = time.monotonic()
         if maintenant >= prochain_log and numero < total:
             cout_meilleur = min(cout for _, cout in classes)
             print(f"   [Étape 2] Candidats évalués : {numero}/{total} | Meilleur coût : {cout_meilleur}", flush=True)
             prochain_log = maintenant + INTERVALLE_LOG
 
     classes.sort(key=lambda candidat: candidat[1])
-    premier = classes[0]
-    reference, profondeur_min = premier
-    departs = [premier]
+    departs = [classes[0]]
+    profondeur_min = departs[0][1]
+    restants = classes[1:]
 
-    # Dans la marge de 5 %, privilégier le placement le plus différent du premier.
-    proches = [candidat for candidat in classes[1:] if 100 * candidat[1] <= 105 * profondeur_min]
-    if proches:
-        def nombre_differences(candidat):
-            placement, _ = candidat
-            return sum(a != b for a, b in zip(placement, reference))
+    def distance_minimale(candidat):
+        placement, _ = candidat
+        return min(
+            sum(a != b for a, b in zip(placement, depart))
+            for depart, _ in departs
+        )
 
-        departs.append(max(proches, key=nombre_differences))
+    # Diversifier les départs proches du meilleur coût, puis élargir si nécessaire.
+    for marge in (5, 10):
+        proches = [candidat for candidat in restants
+                   if 100 * candidat[1] <= (100 + marge) * profondeur_min]
+        while proches and len(departs) < NB_DEPARTS:
+            choisi = max(proches, key=distance_minimale)
+            departs.append(choisi)
+            proches.remove(choisi)
+            restants.remove(choisi)
+
+    # La liste reste classée par coût réel pour compléter les départs.
+    departs.extend(restants[:NB_DEPARTS - len(departs)])
     return departs
 
 
@@ -214,9 +225,9 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
     courant, cout_courant = list(depart), cout_depart
     meilleur, cout_meilleur = list(depart), cout_depart
     sans_progres = 0                                           # essais depuis le dernier progrès
-    dernier_record = time.time()
+    dernier_record = time.monotonic()
     prochain_log = dernier_record + INTERVALLE_LOG
-    while (maintenant := time.time()) < heure_fin and time.time() - dernier_record < ARRET_SANS_PROGRES:
+    while (maintenant := time.monotonic()) < heure_fin and time.monotonic() - dernier_record < ARRET_SANS_PROGRES:
         if maintenant >= prochain_log:
             print(f"   [Étape 3] Meilleur coût : {cout_meilleur} | Budget restant : {heure_fin - maintenant:.0f} s",
                   flush=True)
@@ -228,7 +239,7 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
         else:                                                  # sinon : un voisin au hasard
             voisin = creer_voisin(courant, nb_positions)
 
-        if time.time() >= heure_fin:
+        if time.monotonic() >= heure_fin:
             break
         cout_voisin = vrai_cout(voisin, memoire, circuit, backend)
         # Accepter aussi les coûts égaux permet d'explorer plusieurs placements
@@ -244,7 +255,7 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
 
         if cout_courant < cout_meilleur:                       # nouveau record
             meilleur, cout_meilleur = list(courant), cout_courant
-            dernier_record = time.time()
+            dernier_record = time.monotonic()
 
         # Après plus de 80 essais sans amélioration du placement courant,
         # on repart du meilleur placement trouvé et on le perturbe.
@@ -252,12 +263,12 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
         # qui mesure le temps écoulé depuis le dernier meilleur coût.
         if sans_progres > 80:
             courant = perturber_placement(meilleur, nb_positions)
-            if time.time() >= heure_fin:
+            if time.monotonic() >= heure_fin:
                 break
             cout_courant = vrai_cout(courant, memoire, circuit, backend)
             sans_progres = 0
 
-    if time.time() >= heure_fin:
+    if time.monotonic() >= heure_fin:
         print("   [Arrêt] Budget de temps de ce départ atteint.", flush=True)
     else:
         print(f"   [Arrêt] Aucune amélioration du meilleur coût depuis {ARRET_SANS_PROGRES} s.", flush=True)
@@ -269,31 +280,25 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
 # ---------------------------------------------------------------------
 
 def optimiser_instance(numero, solution_connue):
-    heure_fin = time.time() + TEMPS
+    heure_fin = time.monotonic() + TEMPS
     backend_i, circuit_i, nb_qubits, nb_positions = instance_selector(numero)
     memoire = {}                                               # mémoire des vrais coûts déjà calculés
     interactions, distances = preparer_modele(circuit_i, backend_i, nb_positions)
 
-    # Étape 1 : recherche rapide avec le coût approximatif (10 secondes)
-    # La recherche combine trois phases :
-    # 1. produire des candidats avec le coût approximatif ;
-    # 2. les comparer avec le coût réel ;
-    # 3. poursuivre la recherche à partir des deux candidats retenus.
     print("   [Étape 1] Recherche des candidats avec le coût approximatif.", flush=True)
-    candidats = etape1(nb_qubits, nb_positions, interactions, distances, 10)
+    candidats = etape1(nb_qubits, nb_positions, interactions, distances, TEMPS_RECUIT)
     if solution_connue is not None:
         candidats.append(list(solution_connue))
 
     print(f"   [Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
-    heure_fin_premier = heure_fin - TEMPS_SECOND_DEPART
-    departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin_premier)
+    heure_fin_selection = min(time.monotonic() + TEMPS_SELECTION, heure_fin)
+    departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin_selection)
     meilleur, cout_meilleur = departs[0]
 
     for indice, (depart, cout_depart) in enumerate(departs):
-        heure_fin_depart = heure_fin
-        if indice == 0 and len(departs) > 1:
-            heure_fin_depart = heure_fin_premier
-        if time.time() >= heure_fin_depart:
+        departs_restants = len(departs) - indice - 1
+        heure_fin_depart = heure_fin - departs_restants * TEMPS_RESERVE_PAR_DEPART
+        if time.monotonic() >= heure_fin_depart:
             continue
         print(f"   [Étape 3] Départ {indice + 1}/{len(departs)} | Coût : {cout_depart}", flush=True)
         placement, cout = etape3(depart, cout_depart, nb_positions, interactions, distances,
@@ -309,9 +314,12 @@ def optimiser_instance(numero, solution_connue):
 # ---------------------------------------------------------------------
 
 GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
-TEMPS = 200                  # secondes MAXIMUM par instance (9 instances = 30 minutes au plus)
-TEMPS_SECOND_DEPART = 30     # secondes réservées au second départ
-ARRET_SANS_PROGRES = 80      # on passe à l'instance suivante si le coût ne baisse plus pendant 80 secondes
+TEMPS = 600                     # budget total par instance, en secondes
+TEMPS_RECUIT = 30               # durée de lancement des recuits
+TEMPS_SELECTION = 45            # budget de l’évaluation des candidats avec Qiskit
+NB_DEPARTS = 4                  # nombre maximal de départs distincts
+TEMPS_RESERVE_PAR_DEPART = 120   # secondes gardées pour chaque départ encore à lancer
+ARRET_SANS_PROGRES = 80          # délai sans nouveau record pour le départ courant
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
 INTERVALLE_LOG = 30          # secondes entre deux points d’avancement
 

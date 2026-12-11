@@ -4,18 +4,18 @@ Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initi
 
 ## Algorithme
 
-La version actuelle est celle de la branche `exp/redefine-step3`, introduite dans sa configuration actuelle par le commit `988f9da`. Elle combine un recuit simulé, une sélection avec Qiskit et une recherche locale à **un ou deux départs**. Le code fixe un budget de **200 s par instance**, dont les **30 dernières secondes** sont réservées au second départ lorsqu’il existe. Si le premier s’arrête plus tôt, le second démarre immédiatement et peut utiliser tout le temps restant. [Code de l’algorithme](src/StudentCode.py)
+La branche `exp/challenge` combine un recuit simulé, une sélection avec Qiskit et une recherche locale à **quatre départs** dès que quatre placements distincts ont été évalués. Le budget est de **600 s par instance**. Chaque départ peut utiliser le temps restant, avec une réserve de **120 s par départ encore à lancer**. Lorsqu’un départ s’arrête, le suivant commence immédiatement. [Code de l’algorithme](src/StudentCode.py)
 
 Le placement associe chaque qubit logique à une position physique distincte. Les distances dans le graphe de couplage, calculées par Floyd–Warshall, servent à estimer rapidement la qualité des placements. Qiskit mesure ensuite la profondeur du circuit transpilé pour départager les candidats.
 
-Le premier départ utilise le candidat de plus faible profondeur. Le second, s’il existe, utilise le placement qui diffère le plus du premier parmi les autres candidats dont la profondeur dépasse celle du premier d’au plus **5 %**. Chaque départ s’arrête à son échéance ou après **80 s sans amélioration** de son meilleur résultat.
+Le premier départ utilise le candidat de plus faible profondeur. Pour les suivants, le programme privilégie les candidats qui diffèrent le plus des placements déjà retenus, dans une marge de **5 %**, puis de **10 %** si nécessaire. Il complète la liste avec les meilleurs candidats restants selon leur profondeur. Chaque départ s’arrête à son échéance ou après **80 s sans amélioration** de son meilleur résultat.
 
 ```mermaid
 flowchart TD
     A["Circuit et graphe de couplage"] --> B["Compter les interactions et calculer les distances"]
-    B --> C["1. Recuit simulé pendant 10 s, jusqu’à 40 candidats retenus"]
+    B --> C["1. Recuit simulé pendant 30 s, jusqu’à 40 candidats retenus"]
     C -->|"Candidats retenus selon le coût approximatif"| D["2. Comparer les coûts réels avec Qiskit"]
-    D -->|"Meilleur candidat et second candidat admissible s’il existe"| E["3. Recherche locale sur le coût réel"]
+    D -->|"Jusqu’à quatre placements de départ"| E["3. Recherche locale sur le coût réel"]
     E -->|"Budget atteint ou stagnation prolongée"| F["Meilleur placement enregistré et sa profondeur"]
 ```
 
