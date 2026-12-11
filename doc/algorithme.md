@@ -20,11 +20,13 @@ Le score approximatif regroupe les portes par paire. La profondeur obtenue avec 
 
 ## 2. Déroulement de la recherche
 
+Cette description correspond à `exp/redefine-step3` avec les réglages introduits au commit `988f9da`. Le budget nominal est de **200 s par instance**. [Code de l’algorithme](../src/StudentCode.py)
+
 ### Étape 1 · Produire des candidats par recuit simulé
 
 Chaque recuit commence par un placement aléatoire et explore des **placements voisins**, obtenus en appliquant un seul mouvement au placement courant. Par exemple, à partir de `[2, 0, 3]`, échanger les positions des deux premiers qubits donne `[0, 2, 3]`. Déplacer le deuxième qubit vers la position libre 1 donne `[2, 1, 3]`.
 
-La température initiale est estimée à partir des écarts absolus de coût approximatif entre placements voisins, ce qui l’adapte à l’échelle des coûts de l’instance.
+La température initiale est estimée sur 30 paires de placements voisins. Chaque recuit effectue 20 000 itérations et termine à un cinquantième de la température initiale. De nouveaux recuits sont lancés pendant une fenêtre de 10 s. Le programme conserve les 40 meilleurs placements distincts, ou tous les placements trouvés s’il y en a moins.
 
 ```text
 Tant que le budget de l’étape permet de lancer un recuit :
@@ -39,42 +41,40 @@ Classer les candidats distincts et transmettre les mieux classés
 
 Le **recuit simulé** accepte parfois une dégradation pour sortir d’un minimum local. Cette possibilité diminue avec la température. Les départs aléatoires répétés explorent plusieurs régions de l’espace des placements. [Métaheuristiques, partie 1](Cours/TEAMS-META-Partie1.pdf)
 
-### Étape 2 · Sélectionner le point de départ avec Qiskit
+### Étape 2 · Sélectionner un ou deux départs avec Qiskit
 
-Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il évalue leur profondeur, puis retient le placement de coût réel le plus faible. En cas d’égalité, il garde le premier candidat rencontré.
+Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il évalue les candidats distincts jusqu’à l’échéance fixée à 30 s avant la fin du budget total. Le premier départ est le placement de profondeur minimale. En cas d’égalité, il garde le premier candidat évalué.
 
-```text
-Pour chaque candidat :
-    Récupérer son coût réel dans le cache ou le calculer avec Qiskit
-    Garder le candidat si son coût est inférieur au meilleur coût relevé
-Transmettre le meilleur placement et son coût à la recherche locale
-```
+Le second départ est choisi parmi les autres candidats dont la profondeur est inférieure ou égale à **105 %** de celle du premier. Le programme retient celui qui affecte le plus grand nombre de qubits logiques à des positions différentes de celles du premier départ. Si aucun autre candidat ne satisfait le seuil, la recherche locale utilise un seul départ.
 
-Le même cache est utilisé pendant la recherche locale. Sa clé est le placement complet, ce qui permet de retrouver le coût déjà calculé lorsqu’une suite de mouvements ramène à ce placement.
+Le cache des coûts réels est partagé entre la sélection et les deux recherches locales. Sa clé est le placement complet.
 
 ### Étape 3 · Améliorer le placement par recherche locale
+
+Avec deux départs, le premier peut tourner jusqu’à 30 s avant la fin du budget. Le second commence dès la fin du premier et peut utiliser tout le temps restant. Avec un seul départ, celui-ci peut utiliser tout le temps restant après la sélection. Chaque départ s’arrête à son échéance ou après **80 s sans nouveau record**. Le résultat de l’instance est le meilleur placement obtenu sur l’ensemble des départs.
 
 Le **placement courant** sert à générer les voisins. Le meilleur placement enregistré est conservé séparément et sert de point de départ aux perturbations. Un **nouveau record** est atteint quand la profondeur du circuit obtenu avec le placement courant descend en dessous de la meilleure profondeur enregistrée jusque-là. Après une perturbation, le placement courant peut s’améliorer plusieurs fois avant de battre ce record.
 
 ```text
 Initialiser le placement courant et le meilleur placement avec le candidat retenu
-Tant que le budget de l’instance et le délai sans nouveau record le permettent :
-    Tirer un voisin au hasard ou présélectionner un voisin au coût approximatif
+Tant que le budget de ce départ et le délai sans nouveau record le permettent :
+    Avec une probabilité de 50 %, tirer 20 voisins et garder celui de plus faible coût approximatif
+    Sinon, tirer un seul voisin au hasard
     Évaluer le coût réel du voisin choisi
     Accepter le voisin si son coût est inférieur ou égal au coût courant
     Actualiser le compteur d’essais sans baisse du coût courant
     Enregistrer le meilleur placement si un nouveau record est atteint
-    Si le compteur d’essais atteint le seuil prévu :
-        Perturber le meilleur placement et reprendre depuis ce nouveau point
+    Si le compteur dépasse 80 essais :
+        Appliquer 2 à 5 mouvements au meilleur placement, puis reprendre depuis ce nouveau point
 Retourner le meilleur placement enregistré et son coût
 ```
 
 Accepter un voisin de même coût permet de traverser un **plateau** et d’essayer d’autres mouvements. La recherche autour des bons placements relève de l’**intensification**. Les perturbations apportent de la **diversification** en déplaçant la recherche vers de nouveaux placements. [Métaheuristiques, partie 1](Cours/TEAMS-META-Partie1.pdf) · [Métaheuristiques, partie 2](Cours/TEAMS-META-Partie2.pdf)
 
-Le programme compte les essais sans amélioration du **placement courant** pour décider quand le perturber. Il mesure aussi le temps écoulé depuis la dernière baisse du **meilleur coût** pour décider quand arrêter la recherche. Un second critère d’arrêt limite le temps total consacré à l’instance.
+Le compteur est remis à zéro après une baisse du coût du placement courant ou une perturbation. Si les mouvements de perturbation ramènent au meilleur placement, le programme applique un mouvement supplémentaire. Le délai de 80 s repart à chaque baisse du meilleur coût de ce départ.
 
 ## 3. Choix de l’approche et limites
 
 Évaluer chaque voisin avec Qiskit mobiliserait une grande partie du temps de calcul. Le coût approximatif sert donc à explorer et à présélectionner rapidement des placements. Le coût réel tranche le choix du candidat de départ et les décisions de la recherche locale.
 
-La méthode est une **métaheuristique**. Elle fournit un placement de bonne qualité selon les évaluations réalisées. L’optimalité reste à établir séparément. Les tirages aléatoires, la transpilation et le temps disponible peuvent faire varier le score d’un lancement à l’autre. Pour situer les résultats, le [README compare un essai archivé aux références du challenge](../README.md#évaluer-lalgorithme).
+La méthode est une **métaheuristique**. Elle fournit un placement de bonne qualité selon les évaluations réalisées. L’optimalité reste à établir séparément. Les tirages aléatoires, la transpilation et le temps disponible peuvent faire varier le score d’un lancement à l’autre. [Essai à cinq minutes et résultats archivés dans le README](../README.md#évaluer-lalgorithme)
