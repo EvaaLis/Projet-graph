@@ -1,6 +1,6 @@
 # Projet de Graphes et Optimisation Combinatoire · Placement de qubits
 
-Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite les neuf instances du challenge. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
+Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite les trois instances du challenge à la suite. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
 
 ## Algorithme
 
@@ -21,11 +21,13 @@ flowchart TD
 
 [Modèle, pseudo-code et liens avec le cours](doc/algorithme.md)
 
-## Lancer le programme
+## Run the program
+
+Place only `Instance_1.qasm`, `Instance_2.qasm`, and `Instance_3.qasm` in `src/Instances`. The original instance selector assigns all three numbers to the 16-position backend.
 
 ### Windows
 
-Sous Windows, avec **Python 3.12**, ouvrir PowerShell à la racine du dépôt. Installer la version de Qiskit demandée dans l’énoncé, puis lancer le script depuis `src`. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
+From the repository root, using Python 3.12:
 
 ```powershell
 py -3.12 -m pip install qiskit==1.2.4
@@ -33,36 +35,41 @@ cd src
 py -3.12 StudentCode.py
 ```
 
-### macOS et Linux
+### macOS and Linux
 
-**1. Ouvrir le terminal à la racine du projet.** C’est le dossier qui contient ce `README.md` et le sous-dossier `src`. Dans VS Code, ouvrir le dossier du projet puis choisir **Terminal → Nouveau terminal**. La commande `ls` doit afficher `README.md` et `src`.
-
-**2. Installer Qiskit une seule fois.** Vérifier que `python3 --version` indique **Python 3.12**, puis exécuter ces deux commandes dans le terminal.
+From the repository root, using Python 3.12:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install qiskit==1.2.4
 ```
 
-**3. Lancer le calcul.** Depuis le même terminal, copier-coller **tout le bloc ci-dessous**, de la première ligne jusqu’à la dernière ligne `PY` comprise, puis appuyer sur Entrée. Le bloc lance le programme avec le Python de l’environnement virtuel et prépare automatiquement les chemins des fichiers QASM. [Chargement des instances](src/source.py)
+The block below prepares the paths expected by the original loader in a temporary directory, then runs `StudentCode.py`.
 
 ```bash
 .venv/bin/python - <<'PY'
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 src = Path("src").resolve()
-with TemporaryDirectory() as dossier:
-    for instance in (src / "Instances").glob("Instance_*.qasm"):
-        lien = Path(dossier) / rf".\Instances\{instance.name}"
-        lien.symlink_to(instance)
-    subprocess.run([sys.executable, str(src / "StudentCode.py")], cwd=dossier, check=True)
+with TemporaryDirectory() as directory:
+    workdir = Path(directory)
+    for number in (1, 2, 3):
+        name = f"Instance_{number}.qasm"
+        copyfile(src / "Instances" / name, workdir / (".\\Instances\\" + name))
+    subprocess.run(
+        [sys.executable, str(src / "StudentCode.py")],
+        cwd=workdir, check=True,
+    )
 PY
 ```
 
-Le calcul démarre avec le message `Démarrage de l’instance 1`. Le script enregistre le placement et sa profondeur dans `outputs/Groupe7_Challenge_<numéro>.txt` après chaque instance. Une fois les neuf instances traitées, le bloc `RÉSUMÉ` affiche les résultats. Pour relancer le calcul plus tard, rouvrir le terminal à la racine du projet et reprendre à l’étape 3. [Script principal](src/StudentCode.py)
+Run the command once. The program processes instances 1, 2 and 3 in that order, with a 10-minute budget per instance. Allow for startup and file-writing time if the 30-minute limit is strict.
+
+After each instance, the program writes the placement followed by its circuit depth to `outputs/Groupe7_Challenge_<number>.txt`. The console displays the placement and cost after each instance and prints a final `RÉSUMÉ`. [Program](src/StudentCode.py)
 
 ## Évaluer l’algorithme
 

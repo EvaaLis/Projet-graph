@@ -328,23 +328,38 @@ MEILLEURS = {
     # 1: [2, 4, 15, 10, 7, 0, 6, 1, 13, 12, 11, 3],
 }
 
-dossier_outputs = Path(__file__).resolve().parent.parent / "outputs"
-dossier_outputs.mkdir(exist_ok=True)
+def main():
+    src = Path(__file__).resolve().parent
+    instances = (1, 2, 3)
+    dossier_instances = src / "Instances"
+    attendus = {f"Instance_{numero}.qasm" for numero in instances}
+    fichiers = {fichier.name for fichier in dossier_instances.glob("*.qasm") if fichier.is_file()}
+    if fichiers != attendus:
+        raise SystemExit(
+            "Placer uniquement Instance_1.qasm, Instance_2.qasm et Instance_3.qasm dans src/Instances."
+        )
 
-resultats = {}
-for numero in range(1, 10):                                    # instances 1 à 9
+    dossier_outputs = Path(__file__).resolve().parent.parent / "outputs"
+    dossier_outputs.mkdir(exist_ok=True)
+
+    resultats = {}
+    for numero in instances:
+        print()
+        print(f"===== Démarrage de l’instance {numero} =====", flush=True)
+        resultats[numero] = optimiser_instance(numero, MEILLEURS.get(numero))
+        placement, cout = resultats[numero]
+        fichier = dossier_outputs / f"{GROUPE}_Challenge_{numero}.txt"
+        contenu = " ".join(str(position) for position in placement)
+        fichier.write_text(f"{contenu} {cout}", encoding="utf-8")
+        print("Association :", placement)
+        print("Coût :", cout)
+
     print()
-    print(f"===== Démarrage de l’instance {numero} =====", flush=True)
-    resultats[numero] = optimiser_instance(numero, MEILLEURS.get(numero))
-    placement, cout = resultats[numero]
-    fichier = dossier_outputs / f"{GROUPE}_Challenge_{numero}.txt"
-    contenu = " ".join(str(position) for position in placement)
-    fichier.write_text(f"{contenu} {cout}", encoding="utf-8")
-    print("Association :", placement)
-    print("Coût :", cout)
+    print("===== RÉSUMÉ =====")
+    for numero in resultats:
+        placement, cout = resultats[numero]
+        print("Instance", numero, ": coût", cout, "|", GROUPE + "_Challenge_" + str(numero), ":", " ".join(str(p) for p in placement), cout)
 
-print()
-print("===== RÉSUMÉ =====")
-for numero in resultats:
-    placement, cout = resultats[numero]
-    print("Instance", numero, ": coût", cout, "|", GROUPE + "_Challenge_" + str(numero), ":", " ".join(str(p) for p in placement), cout)
+
+if __name__ == "__main__":
+    main()
