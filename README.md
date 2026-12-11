@@ -1,74 +1,76 @@
 # Projet de Graphes et Optimisation Combinatoire · Placement de qubits
 
-Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite trois instances en parallèle par exécution. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
+Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite trois instances à la suite par exécution. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
 
 ## Algorithme
 
-Sur `exp/challenge2`, les trois instances partagent une fenêtre de **10 min**. Chaque instance lance deux recherches locales si deux placements distincts sont disponibles. Un troisième départ est possible s’il reste **au moins 90 s**. [Code de l’algorithme](src/StudentCode.py)
+Sur `exp/challenge2`, les instances 1, 2 et 3 sont traitées dans cet ordre sur **10 min au total**. Au début, le budget prévu est de 3 min 20 s par instance. Avant l’instance suivante, le programme répartit le temps restant entre les instances encore à traiter. Chaque instance lance deux recherches locales si deux placements distincts sont disponibles. Un troisième départ est possible s’il reste **au moins 90 s**. [Code de l’algorithme](src/StudentCode.py)
 
 Le placement associe chaque qubit logique à une position physique distincte. Les distances dans le graphe de couplage, calculées par Floyd–Warshall, servent à estimer rapidement la qualité des placements. Qiskit mesure ensuite la profondeur du circuit transpilé pour départager les candidats.
 
-Le premier départ utilise le candidat de plus faible profondeur. Pour les suivants, le programme favorise la diversité des placements proches du meilleur coût. Il réserve **150 s** au deuxième départ et passe au suivant après **80 s sans nouveau record** ou lorsque l’échéance est atteinte.
+Le premier départ utilise le candidat de plus faible profondeur. Pour les suivants, le programme favorise la diversité des placements proches du meilleur coût. Il réserve **80 s** au deuxième départ et passe au suivant après **80 s sans nouveau record** ou lorsque l’échéance est atteinte.
 
 ```mermaid
 flowchart TD
     A["Circuit et graphe de couplage"] --> B["Compter les interactions et calculer les distances"]
-    B --> C["1. Recuit simulé pendant 30 s, jusqu’à 40 candidats retenus"]
-    C -->|"Candidats retenus selon le coût approximatif"| D["2. Comparer les coûts réels avec Qiskit"]
+    B --> C["1. Recuit simulé pendant 10 s, jusqu’à 40 candidats retenus"]
+    C -->|"Candidats retenus selon le coût approximatif"| D["2. Comparer les coûts réels avec Qiskit pendant 20 s au plus"]
     D -->|"Jusqu’à trois placements de départ"| E["3. Recherche locale sur le coût réel"]
     E -->|"Budget atteint ou stagnation prolongée"| F["Meilleur placement enregistré et sa profondeur"]
 ```
 
 [Modèle, pseudo-code et liens avec le cours](doc/algorithme.md)
 
-## Lancer le programme
+## Run the program
+
+Place only `Instance_1.qasm`, `Instance_2.qasm`, and `Instance_3.qasm` in `src/Instances`. The original instance selector assigns all three numbers to the 16-position backend.
 
 ### Windows
 
-Sous Windows, avec **Python 3.12**, ouvrir PowerShell à la racine du dépôt. Installer la version de Qiskit demandée dans l’énoncé, puis lancer le script depuis `src`. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
+From the repository root, using Python 3.12:
 
 ```powershell
 py -3.12 -m pip install qiskit==1.2.4
 cd src
-py -3.12 StudentCode.py 1 5 9 --sortie ../outputs/serie-1
+py -3.12 StudentCode.py --output ../outputs/run-1
 ```
 
-### macOS et Linux
+### macOS and Linux
 
-**1. Ouvrir le terminal à la racine du projet.** C’est le dossier qui contient ce `README.md` et le sous-dossier `src`. Dans VS Code, ouvrir le dossier du projet puis choisir **Terminal → Nouveau terminal**. La commande `ls` doit afficher `README.md` et `src`.
-
-**2. Installer Qiskit une seule fois.** Vérifier que `python3 --version` indique **Python 3.12**, puis exécuter ces deux commandes dans le terminal.
+From the repository root, using Python 3.12:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install qiskit==1.2.4
 ```
 
-**3. Lancer le calcul.** Depuis le même terminal, copier-coller **tout le bloc ci-dessous**, de la première ligne jusqu’à la dernière ligne `PY` comprise, puis appuyer sur Entrée. Le bloc lance le programme avec le Python de l’environnement virtuel et prépare automatiquement les chemins des fichiers QASM. [Chargement des instances](src/source.py)
+The block below prepares the paths expected by the original loader in a temporary directory, then runs `StudentCode.py`.
 
 ```bash
-.venv/bin/python - 1 5 9 outputs/serie-1 <<'PY'
+.venv/bin/python - <<'PY'
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 src = Path("src").resolve()
-instances = sys.argv[1:4]
-sortie = Path(sys.argv[4]).resolve()
-with TemporaryDirectory() as dossier:
-    for instance in (src / "Instances").glob("Instance_*.qasm"):
-        lien = Path(dossier) / rf".\Instances\{instance.name}"
-        lien.symlink_to(instance)
+output = Path("outputs/run-1").resolve()
+with TemporaryDirectory() as directory:
+    workdir = Path(directory)
+    for number in (1, 2, 3):
+        name = f"Instance_{number}.qasm"
+        copyfile(src / "Instances" / name, workdir / (".\\Instances\\" + name))
     subprocess.run(
-        [sys.executable, str(src / "StudentCode.py"), *instances, "--sortie", str(sortie)],
-        cwd=dossier,
-        check=True,
+        [sys.executable, str(src / "StudentCode.py"), "--output", str(output)],
+        cwd=workdir, check=True,
     )
 PY
 ```
 
-Remplacer `1 5 9` par les trois numéros à traiter. Pour faire **trois séries de 10 min**, lancer la même commande trois fois successivement et utiliser `serie-1`, `serie-2` et `serie-3` comme dossiers de sortie. Chaque placement est enregistré dès que son instance se termine. Prévoir le temps de démarrage et d’écriture des fichiers si la limite de 30 min est stricte. [Script principal](src/StudentCode.py)
+Each run processes instances 1, 2, and 3 sequentially within a shared 10-minute window. Unused time carries over to the remaining instances. To run three rounds, repeat the command manually with `outputs/run-2` and `outputs/run-3`. Allow for startup and file-writing time if the 30-minute limit is strict.
+
+The default output directory is `outputs/`. Each `Groupe7_Challenge_<number>.txt` file contains the placement followed by its circuit depth. [Program](src/StudentCode.py)
 
 ## Évaluer l’algorithme
 

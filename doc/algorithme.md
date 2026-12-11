@@ -20,13 +20,13 @@ Le score approximatif regroupe les portes par paire. La profondeur obtenue avec 
 
 ## 2. Déroulement de la recherche
 
-Sur `exp/challenge2`, trois instances sont évaluées en parallèle dans une fenêtre commune de **600 s**. [Code de l’algorithme](../src/StudentCode.py)
+Sur `exp/challenge2`, les instances 1, 2 et 3 sont traitées à la suite dans une fenêtre commune de **600 s**. Avant chaque instance, le programme divise le temps restant par le nombre d’instances encore à traiter. [Code de l’algorithme](../src/StudentCode.py)
 
 ### Étape 1 · Produire des candidats par recuit simulé
 
 Chaque recuit commence par un placement aléatoire et explore des **placements voisins**, obtenus en appliquant un seul mouvement au placement courant. Par exemple, à partir de `[2, 0, 3]`, échanger les positions des deux premiers qubits donne `[0, 2, 3]`. Déplacer le deuxième qubit vers la position libre 1 donne `[2, 1, 3]`.
 
-La température initiale est estimée sur 30 paires de placements voisins. Chaque recuit effectue 20 000 itérations et termine à un cinquantième de la température initiale. De nouveaux recuits sont lancés pendant une fenêtre de 30 s. Le programme conserve les 40 meilleurs placements distincts, ou tous les placements trouvés s’il y en a moins.
+La température initiale est estimée sur 30 paires de placements voisins. Chaque recuit effectue 20 000 itérations et termine à un cinquantième de la température initiale. De nouveaux recuits sont lancés pendant une fenêtre de 10 s. Le programme conserve les 40 meilleurs placements distincts, ou tous les placements trouvés s’il y en a moins.
 
 ```text
 Tant que le budget de l’étape permet de lancer un recuit :
@@ -43,7 +43,7 @@ Le **recuit simulé** accepte parfois une dégradation pour sortir d’un minimu
 
 ### Étape 2 · Sélectionner jusqu’à trois départs avec Qiskit
 
-Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il évalue les candidats distincts pendant au plus 45 s. Le premier départ est le placement de profondeur minimale. En cas d’égalité, il garde le premier candidat évalué.
+Le programme reprend les candidats du recuit et ajoute une solution connue si elle a été renseignée. Il évalue les candidats distincts pendant au plus 20 s. Le premier départ est le placement de profondeur minimale. En cas d’égalité, il garde le premier candidat évalué.
 
 Pour chaque départ suivant, le programme privilégie le candidat dont la plus petite distance aux départs déjà choisis est la plus grande. La distance compte les qubits dont la position diffère. La marge de profondeur est de **5 %**, puis de **10 %** si nécessaire. Les candidats restants peuvent compléter la sélection par ordre de profondeur.
 
@@ -51,7 +51,7 @@ Le cache des coûts réels est partagé entre la sélection et tous les départs
 
 ### Étape 3 · Améliorer le placement par recherche locale
 
-Le premier départ laisse **150 s** au deuxième lorsqu’il existe. Le deuxième commence dès la fin du premier et peut utiliser tout le temps restant. Le troisième démarre seulement si le deuxième se termine alors qu’il reste **au moins 90 s**. Chaque départ s’arrête à son échéance ou après **80 s sans nouveau record**. Le résultat de l’instance est le meilleur placement trouvé.
+Le premier départ laisse **80 s** au deuxième lorsqu’il existe. Le deuxième commence dès la fin du premier et peut utiliser tout le temps restant. Le troisième démarre seulement si le deuxième se termine alors qu’il reste **au moins 90 s**. Chaque départ s’arrête à son échéance ou après **80 s sans nouveau record**. Le résultat de l’instance est le meilleur placement trouvé.
 
 Le **placement courant** sert à générer les voisins. Le meilleur placement enregistré est conservé séparément et sert de point de départ aux perturbations. Un **nouveau record** est atteint quand la profondeur du circuit obtenu avec le placement courant descend en dessous de la meilleure profondeur enregistrée jusque-là. Après une perturbation, le placement courant peut s’améliorer plusieurs fois avant de battre ce record.
 

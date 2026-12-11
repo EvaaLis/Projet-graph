@@ -32,7 +32,6 @@ import math     # exponentielle du recuit simulé
 import random   # tirages au hasard
 import sys
 import time     # mesure du temps
-from multiprocessing import Process
 from pathlib import Path
 
 # placement[i] = position du qubit i (liste de n positions toutes différentes)
@@ -319,10 +318,10 @@ def optimiser_instance(numero, solution_connue, heure_fin):
 
 GROUPE = "Groupe7"          # <- notre numéro de groupe : 7
 TEMPS = 600                       # budget commun aux trois instances, en secondes
-TEMPS_RECUIT = 30                 # durée de lancement des recuits
-TEMPS_SELECTION = 45              # budget de l’évaluation des candidats avec Qiskit
+TEMPS_RECUIT = 10                 # durée de lancement des recuits
+TEMPS_SELECTION = 20              # budget de l’évaluation des candidats avec Qiskit
 NB_DEPARTS_MAX = 3
-TEMPS_RESERVE_SECOND_DEPART = 150 # secondes gardées pour le deuxième départ
+TEMPS_RESERVE_SECOND_DEPART = 80  # secondes gardées pour le deuxième départ
 TEMPS_MIN_TROISIEME_DEPART = 90   # temps restant nécessaire au troisième départ
 ARRET_SANS_PROGRES = 80           # délai sans nouveau record pour le départ courant
 PART_GUIDEE = 0.5            # part des essais choisis avec le coût approximatif
@@ -342,42 +341,37 @@ def traiter_instance(numero, heure_fin, dossier_sortie):
 
 
 def main():
-    usage = "Usage : StudentCode.py instance1 instance2 instance3 [--sortie DOSSIER]"
+    usage = "Usage: StudentCode.py [--output DIRECTORY]"
     arguments = sys.argv[1:]
     if arguments in (["-h"], ["--help"]):
         print(usage)
         return
-    if len(arguments) != 3 and not (len(arguments) == 5 and arguments[3] == "--sortie"):
+    if arguments and (len(arguments) != 2 or arguments[0] not in ("--output", "--sortie")):
         raise SystemExit(usage)
 
-    try:
-        instances = [int(numero) for numero in arguments[:3]]
-    except ValueError:
-        raise SystemExit("Les numéros d’instance doivent être des entiers.") from None
+    src = Path(__file__).resolve().parent
+    instances = (1, 2, 3)
+    dossier_instances = src / "Instances"
+    attendus = {f"Instance_{numero}.qasm" for numero in instances}
+    fichiers = {fichier.name for fichier in dossier_instances.glob("*.qasm") if fichier.is_file()}
+    if fichiers != attendus:
+        raise SystemExit(
+            "Placer uniquement Instance_1.qasm, Instance_2.qasm et Instance_3.qasm dans src/Instances."
+        )
 
-    numeros_valides = (*range(1, 10), 11, 12, 13)
-    if len(set(instances)) != 3 or any(numero not in numeros_valides for numero in instances):
-        raise SystemExit("Choisir trois numéros distincts parmi 1 à 9, 11, 12 et 13.")
-
-    dossier_sortie = Path(__file__).resolve().parent.parent / "outputs"
-    if len(arguments) == 5:
-        dossier_sortie = Path(arguments[4])
+    dossier_sortie = Path(arguments[1]) if arguments else src.parent / "outputs"
     dossier_sortie.mkdir(parents=True, exist_ok=True)
 
-    heure_fin = time.monotonic() + TEMPS
-    processus = {
-        numero: Process(target=traiter_instance, args=(numero, heure_fin, dossier_sortie))
-        for numero in instances
-    }
-    for recherche in processus.values():
-        recherche.start()
-
-    for recherche in processus.values():
-        recherche.join()
-
-    echecs = [str(numero) for numero, recherche in processus.items() if recherche.exitcode != 0]
-    if echecs:
-        raise SystemExit("Échec des instances " + ", ".join(echecs))
+    heure_fin_serie = time.monotonic() + TEMPS
+    for indice, numero in enumerate(instances):
+        maintenant = time.monotonic()
+        instances_restantes = len(instances) - indice
+        budget = (heure_fin_serie - maintenant) / instances_restantes
+        if budget <= 0:
+            raise SystemExit(f"Budget écoulé avant l’instance {numero}.")
+        print(f"Instance {numero} | Budget : {budget:.0f} s", flush=True)
+        heure_fin_instance = min(heure_fin_serie, maintenant + budget)
+        traiter_instance(numero, heure_fin_instance, dossier_sortie)
 
 
 if __name__ == "__main__":
