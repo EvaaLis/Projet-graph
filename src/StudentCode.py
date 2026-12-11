@@ -283,12 +283,12 @@ def optimiser_instance(numero, solution_connue, heure_fin):
     memoire = {}                                               # mémoire des vrais coûts déjà calculés
     interactions, distances = preparer_modele(circuit_i, backend_i, nb_positions)
 
-    print(f"   [Instance {numero} · Étape 1] Recherche des candidats avec le coût approximatif.", flush=True)
+    print("   [Étape 1] Recherche des candidats avec le coût approximatif.", flush=True)
     candidats = etape1(nb_qubits, nb_positions, interactions, distances, TEMPS_RECUIT)
     if solution_connue is not None:
         candidats.append(list(solution_connue))
 
-    print(f"   [Instance {numero} · Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
+    print(f"   [Étape 2] Évaluation du coût réel de {len(candidats)} candidat(s).", flush=True)
     heure_fin_selection = min(time.monotonic() + TEMPS_SELECTION, heure_fin)
     departs = etape2(candidats, memoire, circuit_i, backend_i, heure_fin_selection)
     meilleur, cout_meilleur = departs[0]
@@ -303,7 +303,7 @@ def optimiser_instance(numero, solution_connue, heure_fin):
             heure_fin_depart -= TEMPS_RESERVE_SECOND_DEPART
         if maintenant >= heure_fin_depart:
             continue
-        print(f"   [Instance {numero} · Étape 3] Départ {indice + 1} | Coût : {cout_depart}", flush=True)
+        print(f"   [Étape 3] Départ {indice + 1}/{len(departs)} | Coût : {cout_depart}", flush=True)
         placement, cout = etape3(depart, cout_depart, nb_positions, interactions, distances,
                                  memoire, circuit_i, backend_i, heure_fin_depart)
         if cout < cout_meilleur:
@@ -337,7 +337,9 @@ def traiter_instance(numero, heure_fin, dossier_sortie):
     fichier = dossier_sortie / f"{GROUPE}_Challenge_{numero}.txt"
     contenu = " ".join(str(position) for position in placement)
     fichier.write_text(f"{contenu} {cout}", encoding="utf-8")
-    print(f"Instance {numero} | Coût : {cout} | Fichier : {fichier}", flush=True)
+    print("Association :", placement, flush=True)
+    print("Coût :", cout, flush=True)
+    return cout, fichier.stem, contenu
 
 
 def main():
@@ -363,15 +365,22 @@ def main():
     dossier_sortie.mkdir(parents=True, exist_ok=True)
 
     heure_fin_serie = time.monotonic() + TEMPS
+    resultats = {}
     for indice, numero in enumerate(instances):
         maintenant = time.monotonic()
         instances_restantes = len(instances) - indice
         budget = (heure_fin_serie - maintenant) / instances_restantes
         if budget <= 0:
             raise SystemExit(f"Budget écoulé avant l’instance {numero}.")
-        print(f"Instance {numero} | Budget : {budget:.0f} s", flush=True)
+        print()
+        print(f"===== Démarrage de l’instance {numero} =====", flush=True)
         heure_fin_instance = min(heure_fin_serie, maintenant + budget)
-        traiter_instance(numero, heure_fin_instance, dossier_sortie)
+        resultats[numero] = traiter_instance(numero, heure_fin_instance, dossier_sortie)
+
+    print()
+    print("===== RÉSUMÉ =====")
+    for numero, (cout, nom, contenu) in resultats.items():
+        print("Instance", numero, ": coût", cout, "|", nom, ":", contenu, cout)
 
 
 if __name__ == "__main__":
