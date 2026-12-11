@@ -1,21 +1,21 @@
 # Projet de Graphes et Optimisation Combinatoire · Placement de qubits
 
-Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite les neuf instances du challenge. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
+Ce projet de **Graphes et Optimisation Combinatoire** cherche un placement initial des qubits d’un circuit sur un processeur quantique. Comme seules certaines paires de positions physiques sont directement connectées, un bon placement peut limiter le routage nécessaire et réduire la profondeur du circuit transpilé. Le programme traite trois instances en parallèle par exécution. [Énoncé du projet](doc/GOC_2026_Qubit_Allocation.pdf)
 
 ## Algorithme
 
-La version actuelle est celle de la branche `exp/redefine-step3`, introduite dans sa configuration actuelle par le commit `988f9da`. Elle combine un recuit simulé, une sélection avec Qiskit et une recherche locale à **un ou deux départs**. Le code fixe un budget de **200 s par instance**, dont les **30 dernières secondes** sont réservées au second départ lorsqu’il existe. Si le premier s’arrête plus tôt, le second démarre immédiatement et peut utiliser tout le temps restant. [Code de l’algorithme](src/StudentCode.py)
+Sur `exp/challenge2`, les trois instances partagent une fenêtre de **10 min**. Chaque instance lance deux recherches locales si deux placements distincts sont disponibles. Un troisième départ est possible s’il reste **au moins 90 s**. [Code de l’algorithme](src/StudentCode.py)
 
 Le placement associe chaque qubit logique à une position physique distincte. Les distances dans le graphe de couplage, calculées par Floyd–Warshall, servent à estimer rapidement la qualité des placements. Qiskit mesure ensuite la profondeur du circuit transpilé pour départager les candidats.
 
-Le premier départ utilise le candidat de plus faible profondeur. Le second, s’il existe, utilise le placement qui diffère le plus du premier parmi les autres candidats dont la profondeur dépasse celle du premier d’au plus **5 %**. Chaque départ s’arrête à son échéance ou après **80 s sans amélioration** de son meilleur résultat.
+Le premier départ utilise le candidat de plus faible profondeur. Pour les suivants, le programme favorise la diversité des placements proches du meilleur coût. Il réserve **150 s** au deuxième départ et passe au suivant après **80 s sans nouveau record** ou lorsque l’échéance est atteinte.
 
 ```mermaid
 flowchart TD
     A["Circuit et graphe de couplage"] --> B["Compter les interactions et calculer les distances"]
-    B --> C["1. Recuit simulé pendant 10 s, jusqu’à 40 candidats retenus"]
+    B --> C["1. Recuit simulé pendant 30 s, jusqu’à 40 candidats retenus"]
     C -->|"Candidats retenus selon le coût approximatif"| D["2. Comparer les coûts réels avec Qiskit"]
-    D -->|"Meilleur candidat et second candidat admissible s’il existe"| E["3. Recherche locale sur le coût réel"]
+    D -->|"Jusqu’à trois placements de départ"| E["3. Recherche locale sur le coût réel"]
     E -->|"Budget atteint ou stagnation prolongée"| F["Meilleur placement enregistré et sa profondeur"]
 ```
 
@@ -30,7 +30,7 @@ Sous Windows, avec **Python 3.12**, ouvrir PowerShell à la racine du dépôt. I
 ```powershell
 py -3.12 -m pip install qiskit==1.2.4
 cd src
-py -3.12 StudentCode.py
+py -3.12 StudentCode.py 1 5 9 --sortie ../outputs/serie-1
 ```
 
 ### macOS et Linux
@@ -47,22 +47,28 @@ python3 -m venv .venv
 **3. Lancer le calcul.** Depuis le même terminal, copier-coller **tout le bloc ci-dessous**, de la première ligne jusqu’à la dernière ligne `PY` comprise, puis appuyer sur Entrée. Le bloc lance le programme avec le Python de l’environnement virtuel et prépare automatiquement les chemins des fichiers QASM. [Chargement des instances](src/source.py)
 
 ```bash
-.venv/bin/python - <<'PY'
+.venv/bin/python - 1 5 9 outputs/serie-1 <<'PY'
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 src = Path("src").resolve()
+instances = sys.argv[1:4]
+sortie = Path(sys.argv[4]).resolve()
 with TemporaryDirectory() as dossier:
     for instance in (src / "Instances").glob("Instance_*.qasm"):
         lien = Path(dossier) / rf".\Instances\{instance.name}"
         lien.symlink_to(instance)
-    subprocess.run([sys.executable, str(src / "StudentCode.py")], cwd=dossier, check=True)
+    subprocess.run(
+        [sys.executable, str(src / "StudentCode.py"), *instances, "--sortie", str(sortie)],
+        cwd=dossier,
+        check=True,
+    )
 PY
 ```
 
-Le calcul démarre avec le message `Démarrage de l’instance 1`. Le script enregistre le placement et sa profondeur dans `outputs/Groupe7_Challenge_<numéro>.txt` après chaque instance. Une fois les neuf instances traitées, le bloc `RÉSUMÉ` affiche les résultats. Pour relancer le calcul plus tard, rouvrir le terminal à la racine du projet et reprendre à l’étape 3. [Script principal](src/StudentCode.py)
+Remplacer `1 5 9` par les trois numéros à traiter. Pour faire **trois séries de 10 min**, lancer la même commande trois fois successivement et utiliser `serie-1`, `serie-2` et `serie-3` comme dossiers de sortie. Chaque placement est enregistré dès que son instance se termine. Prévoir le temps de démarrage et d’écriture des fichiers si la limite de 30 min est stricte. [Script principal](src/StudentCode.py)
 
 ## Évaluer l’algorithme
 
