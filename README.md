@@ -66,7 +66,27 @@ Le calcul démarre avec le message `Démarrage de l’instance 1`. Le script enr
 
 ## Évaluer l’algorithme
 
-### Essai de la version actuelle à cinq minutes
+### Résultats sur les neuf instances
+
+Essai sur le code de `main` (`a607bc8`) avec un budget de **300 s par instance** et **120 s réservées au deuxième départ** lorsqu’il existe. Le lanceur a fixé la graine Python et la graine de transpilation à **7**. Les essais ont tourné par groupes de trois au maximum, avec Python 3.9.6 et Qiskit 1.2.4.
+
+Le tableau compare la **profondeur après transpilation**. Une valeur plus faible correspond à un meilleur placement. Chaque fichier contient les positions physiques dans l’ordre des qubits logiques, suivies de la profondeur validée avec Qiskit. [Références SABRE et GRASP](doc/GOC_2026_Qubit_Allocation.pdf#page=15)
+
+| Instance | Notre profondeur | Temps total | IBM SABRE | GRASP | Fichier de placement |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 27 | 5 min 00 s | 50 | 31 | [Groupe7_Challenge_1.txt](outputs/Groupe7_Challenge_1.txt) |
+| 2 | 59 | 2 min 56 s | 59 | 59 | [Groupe7_Challenge_2.txt](outputs/Groupe7_Challenge_2.txt) |
+| 3 | 117 | 4 min 49 s | 108 | 113 | [Groupe7_Challenge_3.txt](outputs/Groupe7_Challenge_3.txt) |
+| 4 | 29 | 2 min 39 s | 35 | 30 | [Groupe7_Challenge_4.txt](outputs/Groupe7_Challenge_4.txt) |
+| 5 | 315 | 4 min 09 s | 323 | 308 | [Groupe7_Challenge_5.txt](outputs/Groupe7_Challenge_5.txt) |
+| 6 | 25 | 3 min 24 s | 25 | 25 | [Groupe7_Challenge_6.txt](outputs/Groupe7_Challenge_6.txt) |
+| 7 | 22 | 2 min 51 s | 22 | 22 | [Groupe7_Challenge_7.txt](outputs/Groupe7_Challenge_7.txt) |
+| 8 | 17 | 1 min 31 s | 17 | 17 | [Groupe7_Challenge_8.txt](outputs/Groupe7_Challenge_8.txt) |
+| 9 | 39 | 4 min 22 s | 51 | 36 | [Groupe7_Challenge_9.txt](outputs/Groupe7_Challenge_9.txt) |
+
+L’essai archivé sur `exp/Julia` (`c185842`) reste consultable avec `git show 05c1203:resultats/resultats_julia.csv`.
+
+### Comparaison précédente des réserves de 30 s et 120 s
 
 Sur `exp/redefine-step3` (`988f9da`), un essai sur les instances 3, 5 et 9 a comparé deux réserves de temps pour le second départ. Le budget de **300 s**, la variante à **120 s** et les graines Python et Qiskit fixées à **7** ont été appliqués dans le lanceur de test.
 
@@ -77,24 +97,6 @@ Sur `exp/redefine-step3` (`988f9da`), un essai sur les instances 3, 5 et 9 a com
 | 9 | 39 en 5 min | 34 en 3 min 45 s |
 
 Avec 30 s de réserve, l’instance 3 a terminé après son unique départ. Avec 120 s, les instances 3 et 9 se sont arrêtées au second départ après 80 s sans amélioration. Les instances ont été testées en parallèle. Le nombre de recuits réalisés pendant les dix premières secondes peut varier malgré la graine fixe.
-
-### Résultats archivés sur les neuf instances
-
-Le tableau compare la **profondeur après transpilation** sur les neuf instances. Une valeur plus faible correspond à un meilleur placement. La colonne « Notre méthode » reprend un essai archivé de l’algorithme sur la branche `exp/Julia` (`c185842`), avec les graines Python et Qiskit fixées à 7 et un budget de 200 secondes par instance. Les colonnes SABRE et GRASP sont les références publiées dans l’énoncé. [Références du challenge](doc/GOC_2026_Qubit_Allocation.pdf#page=15)
-
-| Instance | Notre méthode (essai archivé) | IBM SABRE | GRASP |
-| --- | ---: | ---: | ---: |
-| 1 | 30 | 50 | 31 |
-| 2 | 59 | 59 | 59 |
-| 3 | 116 | 108 | 113 |
-| 4 | 30 | 35 | 30 |
-| 5 | 315 | 323 | 308 |
-| 6 | 25 | 25 | 25 |
-| 7 | 22 | 22 | 22 |
-| 8 | 17 | 17 | 17 |
-| 9 | 37 | 51 | 36 |
-
-Dans cet essai, la méthode atteint les optima indiqués dans l’énoncé pour les instances 2 et 7. Pour mesurer la régularité des résultats, on peut comparer les profondeurs obtenues sur plusieurs lancements, avec les mêmes instances et le même budget. Les mesures de l’essai archivé sont consultables dans l’historique Git avec `git show 05c1203:resultats/resultats_julia.csv`.
 
 ## Cadre du projet
 
