@@ -31,6 +31,7 @@ backend,circuit,n,m = instance_selector(instance_num)
 import math     # exponentielle du recuit simulé
 import random   # tirages au hasard
 import time     # mesure du temps
+from pathlib import Path
 
 # placement[i] = position du qubit i (liste de n positions toutes différentes)
 # coût approximatif = calcul RAPIDE mais pas exact ; vrai coût = fitness_inner (lent, Qiskit)
@@ -126,7 +127,8 @@ def recuit_simule(nb_qubits, nb_positions, interactions, distances, temperature,
         # Une amélioration est toujours acceptée. Une dégradation peut aussi
         # être acceptée pour sortir d'un minimum local. Cette possibilité
         # diminue lorsque la température baisse.
-        if cout_candidat <= cout_courant or random.random() < math.exp((cout_courant - cout_candidat) / temperature):
+        if (cout_candidat <= cout_courant
+                or random.random() < math.exp((cout_courant - cout_candidat) / temperature)):
             courant, cout_courant = candidat, cout_candidat
             if cout_courant < cout_meilleur:
                 meilleur, cout_meilleur = courant, cout_courant
@@ -138,7 +140,7 @@ def etape1(nb_qubits, nb_positions, interactions, distances, duree):
     """Relance le recuit depuis des placements différents pendant `duree` secondes ; garde les 40 meilleurs."""
     # On estime l'écart de coût moyen entre placements voisins pour choisir
     # une température initiale adaptée à l'échelle des coûts de l'instance.
-    somme = 0                                                  # température de départ = écart de coût typique entre voisins
+    somme = 0
     nb_ecarts = 0
     for mesure in range(30):
         p = random.sample(range(nb_positions), nb_qubits)
@@ -198,6 +200,15 @@ def etape2(candidats, memoire, circuit, backend, heure_fin):
 #  ÉTAPE 3 : recherche locale avec le vrai coût
 # ---------------------------------------------------------------------
 
+def perturber_placement(placement, nb_positions):
+    perturbe = list(placement)
+    for _ in range(random.randint(2, 5)):
+        perturbe = creer_voisin(perturbe, nb_positions)
+    if perturbe == list(placement):
+        perturbe = creer_voisin(perturbe, nb_positions)
+    return perturbe
+
+
 def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, circuit, backend, heure_fin):
     """Petits changements autour du meilleur placement. Si on est bloqué : on secoue. Arrêt si plus aucun progrès."""
     courant, cout_courant = list(depart), cout_depart
@@ -239,10 +250,8 @@ def etape3(depart, cout_depart, nb_positions, interactions, distances, memoire, 
         # on repart du meilleur placement trouvé et on le perturbe.
         # Ce compteur est distinct du délai d'arrêt ARRET_SANS_PROGRES,
         # qui mesure le temps écoulé depuis le dernier meilleur coût.
-        if sans_progres > 80:                                  # bloqué : on secoue le meilleur placement (2 à 5 changements)
-            courant = list(meilleur)
-            for i in range(random.randint(2, 5)):
-                courant = creer_voisin(courant, nb_positions)
+        if sans_progres > 80:
+            courant = perturber_placement(meilleur, nb_positions)
             if time.time() >= heure_fin:
                 break
             cout_courant = vrai_cout(courant, memoire, circuit, backend)
@@ -311,13 +320,20 @@ MEILLEURS = {
     # 1: [2, 4, 15, 10, 7, 0, 6, 1, 13, 12, 11, 3],
 }
 
+dossier_outputs = Path(__file__).resolve().parent.parent / "outputs"
+dossier_outputs.mkdir(exist_ok=True)
+
 resultats = {}
 for numero in range(1, 10):                                    # instances 1 à 9
     print()
     print(f"===== Démarrage de l’instance {numero} =====", flush=True)
     resultats[numero] = optimiser_instance(numero, MEILLEURS.get(numero))
-    print("Association :", resultats[numero][0])
-    print("Coût :", resultats[numero][1])
+    placement, cout = resultats[numero]
+    fichier = dossier_outputs / f"{GROUPE}_Challenge_{numero}.txt"
+    contenu = " ".join(str(position) for position in placement)
+    fichier.write_text(f"{contenu} {cout}", encoding="utf-8")
+    print("Association :", placement)
+    print("Coût :", cout)
 
 print()
 print("===== RÉSUMÉ =====")
